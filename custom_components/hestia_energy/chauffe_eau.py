@@ -248,7 +248,11 @@ class WaterHeater:
                 self.tank.full_at = now
         if not real:
             self._follow_real(now, tz, heater_w, need_at(local.date()), times, capacity, probe)
-        self._ledger(now, heater_w, power_kw * 1000 if self.on and room > 0.05 else 0.0, live)
+        # What the plan heated: the heater's own meter when Hestia drives it (its thermostat cuts when the tank is full,
+        # and the heater's power is not always the one set), the power set otherwise. Before 1.0.2b2 the power set,
+        # always: a tank full before the reserve said so was counted heating, and the card's bilan read too high.
+        planned_w = (heater_w if real and heater_w is not None else power_kw * 1000) if self.on and room > 0.05 else 0.0
+        self._ledger(now, heater_w, planned_w, live)
 
         # The sun measured against the forecast: the clouds come (or go) before the forecast says so.
         sun_w, house_w = live.get("soleil_w"), live.get("maison_w")

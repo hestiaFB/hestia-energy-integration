@@ -98,6 +98,9 @@ class TheMark(unittest.TestCase):
         self.assertEqual(row["mieux"], "Déjà au mieux.")
         at_noon = next(t for t in self.found(heater_hour=18)["tuiles"] if t["id"] == "chauffe_eau")
         self.assertLess(at_noon["note"], 85)
+        # The same reference as the « Chauffe-eau » card: the same water in the off-peak hours only.
+        late = next(r for r in self.found(heater_hour=18)["appareils"] if r["nom"] == "Chauffe-eau")
+        self.assertTrue(late["mieux"].startswith("En heures creuses seules : "), late["mieux"])
 
     def test_the_sun_kept(self):
         sun = next(t for t in self.found()["tuiles"] if t["id"] == "soleil")

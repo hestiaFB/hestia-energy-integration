@@ -255,8 +255,9 @@ def judge(home, contract, table: dict, start: datetime, end: datetime, prices: P
 
     heater = next((d for d in devices if d.kind == "chauffe_eau"), None)
     if heater is not None and heater.euros > 0:
-        bought = sum(r.kwh - r.sun for r in heater.runs)
-        best = sum(r.sun for r in heater.runs) * prices.sun + bought * (prices.cheapest or 0.0)
+        # Against the same water « en heures creuses seules », as the « Chauffe-eau » card (a plain off-peak contactor):
+        # every kWh at the contract's cheapest price. The sun, cheaper, can only do better (the note is then 100).
+        best = heater.kwh * (prices.cheapest or 0.0)
         score = _clip(100 * best / heater.euros) if prices.cheapest is not None else None
         gain = max(0.0, heater.euros - best) if prices.cheapest is not None else 0.0
         night = sum(r.night for r in heater.runs) + sum(r.sun for r in heater.runs)
@@ -268,7 +269,7 @@ def judge(home, contract, table: dict, start: datetime, end: datetime, prices: P
         when = f"à {_hour(usual * 60)}" if len(hours) == 1 else f"surtout vers {_hour(usual * 60)}"
         rows.append({"nom": heater.name, "type": "chauffe_eau",
                      "passe": f"Chauffé {_times(len(heater.runs))}, {when} : {phrases.euros(heater.euros)} €.",
-                     "mieux": "Déjà au mieux." if gain < MIN_GAIN else f"En heures creuses : {phrases.euros(heater.euros - gain)} €.",
+                     "mieux": "Déjà au mieux." if gain < MIN_GAIN else f"En heures creuses seules : {phrases.euros(heater.euros - gain)} €.",
                      "gain": round(gain, 2) if gain >= MIN_GAIN else None})
         gains["chauffe_eau"] = gain
 

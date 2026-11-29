@@ -1,9 +1,11 @@
-## 1.0.2b2 — La veille notée comme la carte Veille
+## 1.0.2b2 — La veille et le chauffe-eau notés comme leurs cartes
 
 ### Corrections
 
 - **« Pour économiser » lit la veille comme la carte Veille** : sur les heures les plus calmes des 28 dernières nuits, et plus sur l’heure la plus basse de la seule nuit d’hier. Une nuit de chauffage faisait monter la veille (659 W au lieu de 191 W) et tirait la note vers E, alors que le chauffage n’est pas jugé ici.
 - Le coût de la veille prend le même prix moyen du kWh que la carte Veille.
+- **Le chauffe-eau dit la même chose dans les deux cartes.** « Pour économiser » le compare maintenant, comme la carte Chauffe-eau, à la même eau chauffée en heures creuses seules.
+- **« Ce que le plan a coûté » compte ce que le chauffe-eau a vraiment pris** quand Hestia le pilote, lu sur sa prise. Avant, il comptait la puissance réglée tant que la prise était allumée, même après l’arrêt du chauffe-eau par son thermostat (ballon plein) : le plan paraissait plus cher qu’il ne l’était.
 
 ## 1.0.2b1 — Pour économiser, noté
 
