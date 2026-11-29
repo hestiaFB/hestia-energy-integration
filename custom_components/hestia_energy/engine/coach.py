@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from . import phrases, report, tariff
+from . import baseline, phrases, report, tariff
 from .advice import kind_of
 
 LETTERS = ((85, "A"), (70, "B"), (55, "C"), (40, "D"))
@@ -34,7 +34,7 @@ CYCLE_KWH = 0.2            # an hour above this: the device runs (engine/habits.
 CALM_HOURS = 2             # …and a run ends after two hours below it
 SPARE_KWH = 1.0            # an hour sending this much: enough sun for a machine…
 SPARE_HOURS = 2            # …two hours of it in the day at least
-NIGHT = (0, 6)             # the hours the baseload is read in (engine/baseline.py)
+MIN_NIGHTS = 7             # nights known hour by hour before the baseload is marked (as engine/daily.py)
 QUIET_W, LOUD_W = 50, 300  # the baseload's 100 and 0 points
 STEP_W = 50                # the baseload's gain: 50 W less (engine/daily.py's BASELOAD_STEP_W), never all of it
 KEPT_HIGH, KEPT_LOW = 0.8, 0.2
@@ -273,7 +273,7 @@ def judge(home, contract, table: dict, start: datetime, end: datetime, prices: P
         gains["chauffe_eau"] = gain
 
     night_w = _baseload(home.bought, tz, start, end)
-    average = prices.peak if prices.night is None else (prices.peak + prices.night) / 2 if prices.peak is not None else None
+    average = baseline.average_price(prices.peak, prices.night)       # the « Veille » card's price of a constant power
     if night_w is not None and average is not None:
         euros = night_w / 1000 * 24 * days * average
         gain = min(STEP_W, max(0.0, night_w - QUIET_W)) / 1000 * 24 * days * average
@@ -339,21 +339,14 @@ def _machine_row(d: _Device, prices: Prices, spare: dict) -> tuple[dict, float]:
 
 
 def _baseload(series, tz, start: datetime, end: datetime) -> int | None:
-    """The period's baseload: each night's lowest hour (0 h to 6 h), their median, in watts."""
+    """The baseload at the period's last night, read as the « Veille » card reads it (engine/baseline.py: the 5th
+    centile of the night hours of the 28 nights before). Not each night's lowest hour: winter heating lifts it (a
+    night of heating read 659 W on Frank's home, a baseload of 191 W), and the mark would blame the heating."""
     if series is None:
         return None
-    nights: dict[date, float] = {}
-    for hour in series.between(start, end):
-        if hour.kwh is None or hour.hours != 1:
-            continue
-        local = hour.start.astimezone(tz)
-        if NIGHT[0] <= local.hour < NIGHT[1]:
-            day = local.date()
-            nights[day] = min(nights.get(day, hour.kwh), hour.kwh)
-    if not nights:
-        return None
-    values = sorted(nights.values())
-    return round(values[len(values) // 2] * 1000)
+    last = (end - timedelta(hours=12)).astimezone(tz).date()
+    found = baseline.baseload(series, tz, end=last, min_nights=MIN_NIGHTS)
+    return None if found is None else round(found.watts)
 
 
 ADVICE = {"moments": "lancez les machines au soleil ou en heures creuses",

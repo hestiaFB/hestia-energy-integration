@@ -1,3 +1,10 @@
+## 1.0.2b2 — La veille notée comme la carte Veille
+
+### Corrections
+
+- **« Pour économiser » lit la veille comme la carte Veille** : sur les heures les plus calmes des 28 dernières nuits, et plus sur l’heure la plus basse de la seule nuit d’hier. Une nuit de chauffage faisait monter la veille (659 W au lieu de 191 W) et tirait la note vers E, alors que le chauffage n’est pas jugé ici.
+- Le coût de la veille prend le même prix moyen du kWh que la carte Veille.
+
 ## 1.0.2b1 — Pour économiser, noté
 
 ### Nouveautés

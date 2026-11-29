@@ -14,7 +14,7 @@ NOW = datetime(2026, 11, 29, 9, tzinfo=PARIS)
 DAYS = 70
 
 
-def home(washer_hour=10, night_w=190, panels=True, heater_hour=3):
+def home(washer_hour=10, night_w=190, panels=True, heater_hour=3, heating_w=0):
     """The washing machine (1 kWh) every day at `washer_hour`; the water heater (2 kWh) at `heater_hour`; the baseload
     `night_w` all day. With panels, 2 kWh sent from 11 h to 15 h every day (nothing taken by the house then)."""
     start = (NOW - timedelta(days=DAYS)).replace(hour=0)
@@ -24,7 +24,8 @@ def home(washer_hour=10, night_w=190, panels=True, heater_hour=3):
     washer = lambda t: 1.0 if local(t) == washer_hour else 0.0                 # noqa: E731
     heater = lambda t: 2.0 if local(t) == heater_hour else 0.0                 # noqa: E731
     base = night_w / 1000
-    use = lambda t: base + washer(t) + heater(t)                               # noqa: E731
+    cold = lambda t: heating_w / 1000 if t >= NOW - timedelta(days=2) else 0.0  # noqa: E731 - a cold night, yesterday
+    use = lambda t: base + washer(t) + heater(t) + cold(t)                     # noqa: E731
     sun_kwh = lambda t: 2.0 + (use(t) if sunny(t) else 0.0) if sunny(t) else 0.0  # noqa: E731
     bought = Series("sensor.achat", [Hour(t, 0.0 if sunny(t) else use(t)) for t in hours])
     sent = Series("sensor.revente", [Hour(t, 2.0 if sunny(t) else 0.0) for t in hours]) if panels else None
@@ -83,6 +84,11 @@ class TheMark(unittest.TestCase):
         self.assertEqual(veille["note"], round(100 * (300 - 190) / 250))
         self.assertEqual(next(t for t in self.found(night_w=40)["tuiles"] if t["id"] == "veille")["note"], 100)
         self.assertEqual(next(t for t in self.found(night_w=400)["tuiles"] if t["id"] == "veille")["note"], 0)
+
+    def test_a_night_of_heating_is_not_the_baseload(self):
+        # The « Veille » card reads 191 W while one cold night's lowest hour read 659 W: the mark reads as the card.
+        veille = next(t for t in self.found(heating_w=470)["tuiles"] if t["id"] == "veille")
+        self.assertEqual(veille["valeur"], "190 W")
 
     def test_the_water_heater_at_night_is_at_its_best(self):
         f = self.found()
