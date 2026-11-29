@@ -270,6 +270,20 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         h.update(now + timedelta(minutes=10))
         self.assertAlmostEqual(h.ledger["2026-11-28"]["hestia_kwh"], 0.15, places=3)
 
+    async def test_a_run_in_the_sun_is_not_kept_on_once_the_clouds_come(self):
+        """Frank, 29 Nov. 2026: begun in the sun at 10 h 49, the heater went on until the tank was full at 13 h 53, at
+        peak price at the end. Only a plug just switched on is kept on a few minutes more."""
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique", "prise": "switch.prise_chauffe_eau"}})
+        h = c.heater
+        now = datetime(2026, 11, 28, 12, 0, tzinfo=c.tz)
+        h.on, h._changed_at = True, now - timedelta(minutes=5)
+        self.assertTrue(h._keep_on(now, True, False))
+        h._changed_at = now - timedelta(hours=1)
+        self.assertFalse(h._keep_on(now, True, False))
+        self.assertFalse(h._keep_on(now - timedelta(minutes=55), False, False))   # full: nothing to keep
+        h.on = False
+        self.assertFalse(h._keep_on(now, True, False))
+
     async def test_a_full_tank_is_not_kept_on(self):
         _, c = await self.setup({"chauffe_eau": {"mode": "automatique", "prise": "switch.prise_chauffe_eau"}})
         h = c.heater
