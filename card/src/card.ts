@@ -30,7 +30,7 @@ type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolea
  jour?:Period;hier?:Period;mois?:Period;mois_an_dernier?:Period;projection:number|null;
  jusqu_ici?:{euros:number|null;kwh:number;hier_euros:number|null;hier_kwh:number;jusqu_a:string}|null;
  dernier_jour?:(Period&{jour:string})|null;
- pistes?:Piste[];
+ pistes?:Piste[];economies?:Record<Span,Coach|null>|null;
  veille:{w:number;euros_par_an:number|null;nuits:number;
   nuit?:{appareils:{nom:string;w:number;euros_par_an:number|null}[];mesure_w:number;sans_prise_w:number|null;sans_prise_euros_par_an:number|null}|null;
   evolution?:{debut_w:number;debut:string;ecart_w:number;ecart_euros_par_an:number|null}|null}|null;
@@ -70,6 +70,14 @@ type Config={type:string;card?:string;name?:string};
 
 const RUBRICS=['soleil','chauffage','veille','eau','gaz','appareils','pointe','contrat','chauffe_eau'] as const;
 /** Advice « à froid » (maquette des cartes 3): a gesture, why, and the euros at stake a year or a winter. */
+/** « Pour économiser », noté (engine/coach.py, 1.0.2b1): one period, its mark on Hestia Confort's scale, its tiles and devices. */
+type Span='jour'|'semaine'|'mois';
+type CoachTile={id:string;nom:string;note:number|null;lettre:string|null;valeur:string;texte:string;enjeu:number};
+type CoachRow={nom:string;type:string;passe:string;mieux:string;gain:number|null};
+type Coach={periode:Span;titre:string;du:string;au:string;jours:number;euros:number|null;evitable:number;note:number|null;lettre:string|null;ecart:number|null;
+ resume:string;pour_a:string|null;tuiles:CoachTile[];appareils:CoachRow[]};
+const SPANS:[Span,string][]=[['jour','Hier'],['semaine','Semaine'],['mois','Mois']];
+const BEFORE:Record<Span,string>={jour:'que la veille',semaine:'que la semaine d’avant',mois:'que le mois d’avant, à la même date'};
 type Piste={id:string;titre:string;pourquoi:string;euros_an:number|null;unite:string|null;rubrique:string|null;
  nom?:string;maintenant?:string;mieux?:string;gain?:number;sous?:string;profil?:[number,number,number][];mieux_heures?:[number,number,string][];zones?:[number,number,string][];departs?:[number,number][];jours?:number;lancer?:number|null};
 /** What a coloured block of a strip means, said under it. */
@@ -180,8 +188,8 @@ const H_TICKS=html`<div class="ticks"><span>0 h</span><span>6 h</span><span>12 h
 
 class HestiaEnergyCard extends LitElement {
  static styles=[unsafeCSS(charte),unsafeCSS(energy)];
- static properties={preview:{type:Boolean},editMode:{type:Boolean},_view:{state:true},_open:{state:true},_folded:{state:true},_error:{state:true},_hover:{state:true},_pin:{state:true}};
- declare preview?:boolean;declare editMode?:boolean;declare _view?:View;declare _open?:Rubric;declare _folded:Set<string>;declare _error?:string;
+ static properties={preview:{type:Boolean},editMode:{type:Boolean},_span:{state:true},_view:{state:true},_open:{state:true},_folded:{state:true},_error:{state:true},_hover:{state:true},_pin:{state:true}};
+ declare preview?:boolean;declare editMode?:boolean;declare _span?:Span;declare _view?:View;declare _open?:Rubric;declare _folded:Set<string>;declare _error?:string;
  /** The clock's hour under the pointer or the focus, and the one pinned by a click or a tap (the magnifier). */
  declare _hover?:number;declare _pin?:number;
  private _hass?:Hass;private _config:Config={type:'custom:hestia-energy-card',card:'complete'};private _stop?:()=>void;private _again?:number;
@@ -313,7 +321,8 @@ class HestiaEnergyCard extends LitElement {
     <div class="nw-band-text"><p class="nw-band-kicker">En ce moment</p><p class="nw-band-title">${b.titre}</p>${b.pourquoi||this._periodSay(v)?html`<p class="nw-band-line">${b.pourquoi||this._periodSay(v)}</p>`:nothing}</div></div></div>`:nothing)}
    <div class="periods${secs.length===2?' two':''}">${secs}</div>
    ${v.usage?this._section('usage','Votre contrat, bien utilisé','sur 12 mois',this._usage(v)):nothing}
-   ${v.pistes?.length?this._section('save','Pour économiser','sur 12 mois, en euros',html`<div class="pistes better">${v.pistes.slice(0,6).map(p=>p.maintenant?this._better(p):this._piste(p))}</div>`):nothing}
+   ${this._coachOf(v)?this._section('save','Pour économiser',this._coachSum(v),this._coach(v))
+     :v.pistes?.length?this._section('save','Pour économiser','sur 12 mois, en euros',html`<div class="pistes better">${v.pistes.slice(0,6).map(p=>p.maintenant?this._better(p):this._piste(p))}</div>`):nothing}
    ${this._section('more','En détail','touchez pour ouvrir',html`<div class="more">${this._goes(v)}</div>`)}
   </ha-card>`;
  }
@@ -584,6 +593,29 @@ class HestiaEnergyCard extends LitElement {
   return html`${this._enc('Quand tournent vos machines',say,bars,{wide:true,aside:'12 derniers mois'})}${sunny}`;
  }
 
+ /* ── « Pour économiser », noté (Frank, 29 Nov. 2026): yesterday, the week or the month, its mark, each device ── */
+ private _coachOf(v:View):Coach|null{const e=v.economies;if(!e)return null;const want=this._span??'jour';return e[want]??e.jour??e.semaine??e.mois??null;}
+ private _coachSum(v:View){const c=this._coachOf(v)!;return c.lettre?`noté ${c.lettre}, ${c.titre.toLowerCase()}`:c.titre.toLowerCase();}
+ private _coach(v:View){
+  const c=this._coachOf(v)!,e=v.economies!,span=c.periode;
+  const fr=(t:string)=>t.replace(/ ([:;!?%€])/g,'\u00a0$1').replace(/(\d) (?=(W|kWh|h|€)(\s|$|[ .,:]))/g,'$1\u00a0');
+  const tabs=html`<div class="co-tabs" role="tablist">${SPANS.filter(([k])=>e[k]).map(([k,w])=>html`<button role="tab" aria-selected=${String(k===span)} class=${k===span?'on':''} @click=${()=>{this._span=k;}}>${w}</button>`)}</div>`;
+  const up=c.ecart==null||c.ecart===0?(c.ecart===0?html`<span class="co-trend">Même note ${BEFORE[span]}.</span>`:nothing)
+   :html`<span class="co-trend ${c.ecart>0?'up':'down'}">${c.ecart>0?'▲':'▼'} ${Math.abs(c.ecart)} point${Math.abs(c.ecart)>1?'s':''} de ${c.ecart>0?'plus':'moins'} ${BEFORE[span]}.</span>`;
+  const head=html`<div class="co-head">${c.lettre?html`<span class="co-mark lt-${c.lettre}" role="img" aria-label="Note ${c.lettre}, ${c.note} sur 100"><b>${c.lettre}</b><small>${c.note} / 100</small></span>`:nothing}
+   <div class="co-say"><span>${fr(c.resume)}</span>${up}</div></div>`;
+  const tiles=c.tuiles.length?html`<div class="co-tiles">${c.tuiles.map(t=>html`<div class="co-tile"><span class="co-tn">${t.nom}${t.lettre?html`<i class="lt-${t.lettre}">${t.lettre}</i>`:nothing}</span>
+   <b>${fr(t.valeur)}</b><small>${t.texte}</small></div>`)}</div>`:nothing;
+  const rows=c.appareils.length?html`<div class="co-rows"><span class="co-h">Ce qui s'est passé${span==='jour'?' hier':''}</span>${c.appareils.map(r=>html`<div class="co-row">
+   <span class="co-nm">${r.nom}</span><span class="co-was">${fr(r.passe)}</span><span class="co-ar" aria-hidden="true">→</span>
+   <span class="co-bt${r.gain?'':' calm'}">${fr(r.mieux)}</span><span class="co-g">${r.gain?html`<b>${eur(r.gain)} €</b>`:html`<small>—</small>`}</span></div>`)}</div>`:nothing;
+  const toA=c.pour_a?html`<div class="co-toa"><b>Pour passer en A</b><span>${fr(c.pour_a)}</span></div>`:nothing;
+  const more=(v.pistes??[]).filter(p=>!p.maintenant&&!p.zones);
+  return html`<div class="coach">${tabs}${head}${tiles}${rows}${toA}
+   <p class="co-foot">La note suit l'échelle de Hestia Confort : A à partir de 85, puis B, C, D, E. Elle ne juge que ce que vous pouvez changer.${v.cout_chauffage?' Le chauffage est jugé par Hestia Chauffage.':''}</p>
+   ${more.length?html`<div class="pistes">${more.map(p=>this._piste(p))}</div>`:nothing}</div>`;
+ }
+
  /* ── Advice « à froid »: one line each, the gesture and what it brings; a touch opens its detail card ── */
  private _saySave(p:Piste){return html`Pour économiser : ${p.titre.charAt(0).toLowerCase()+p.titre.slice(1)}, <b>${num(p.euros_an!,0)} € ${p.unite??'par an'}</b>.`;}
  /** « Pour économiser » as maquette D says it (Frank, 19 Nov. 2026): today, better, the gain; for the water heater and
@@ -642,6 +674,9 @@ class HestiaEnergyCard extends LitElement {
  }
  /* ── 4 · Conseils: the advice « à froid » alone, the most euros first (card: conseils) ── */
  private _advice(v:View){
+  if(this._coachOf(v)){const c=this._coachOf(v)!;
+   return html`<ha-card>${this._ans({ic:'home',c:'--nw-home',subject:'Pour économiser',period:c.titre.toLowerCase(),over:false,
+    ...(c.lettre?{val:c.lettre,cap:`${c.note} sur 100, ${c.evitable>0?`${eur(c.evitable)} € évitables`:'rien à éviter'}`}:{msg:c.titre})})}${this._coach(v)}</ha-card>`;}
   const all=v.pistes??[],year=all.filter(p=>p.unite==='par an').reduce((a,p)=>a+(p.euros_an??0),0);
   const hero=year>0?{val:num(year,0),unit:'€',cap:'par an à gagner, au plus'}:all.length?{val:String(all.length),cap:`conseil${all.length>1?'s':''} pour vous`}:{msg:'Rien à changer pour l’instant'};
   const why=all.length?`${all.length>1?`${all.length} conseils tirés`:'Un conseil tiré'} de vos 12 derniers mois, du plus rentable au moins rentable.`:'Hestia regarde chaque jour vos habitudes et votre contrat ; un conseil apparaîtra ici dès qu’il vaut la peine.';

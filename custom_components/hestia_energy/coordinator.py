@@ -27,7 +27,7 @@ from .chauffe_eau import WaterHeater
 from .const import DOMAIN
 from .engine import battery as engine_battery
 from .engine import water_heater as engine_heater
-from .engine import advice, anomaly, baseline, cards, daily, gas, habits, health, heating, hub, solar, home as engine_home, live, phrases, report, sources, stats, tariff
+from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, hub, solar, home as engine_home, live, phrases, report, sources, stats, tariff
 from .engine.rows import Rows, merge as merge_rows
 
 _LOGGER = logging.getLogger(__name__)
@@ -746,6 +746,8 @@ class EnergyCoordinator:
                 # Driven by Hestia, the water heater has no « Programmez-le à… » any more: the plan does it.
                 [a for a in habits.advices(self._usage, self.contract, bool(self.level and self.level.sun))
                  if not (driven and a["id"] == "chauffe_eau_heures")]),
+            # « Pour économiser », noté (engine/coach.py, Frank 29 Nov. 2026): yesterday, seven days, the month.
+            "economies": coach.all_periods(home, self.contract, self.table, now, self.device_names),
             "a_savoir": self._know(today, yesterday, month, rise, price, self._unusual(home, local), panels, bool(to_mend)),
             "mis_a_jour": now.isoformat(),
         }

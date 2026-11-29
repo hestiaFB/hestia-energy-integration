@@ -371,3 +371,40 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .whb { font:inherit; font-weight:600; color:var(--nw-water); background:color-mix(in oklab, var(--nw-water) 12%, transparent);
   border:1px solid color-mix(in oklab, var(--nw-water) 35%, transparent); border-radius:999px; padding:6px 12px; cursor:pointer; }
 .whb:hover { background:color-mix(in oklab, var(--nw-water) 20%, transparent); }
+
+/* « Pour économiser », noté (1.0.2b1): the period, the mark on Hestia Confort's scale, the tiles, each device. */
+.coach { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.co-tabs { display:flex; gap:4px; align-self:flex-start; padding:4px; border-radius:12px; background:var(--nw-surface); }
+.co-tabs button { all:unset; cursor:pointer; padding:7px 14px; border-radius:9px; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.co-tabs button.on { background:var(--nw-bg); color:var(--nw-fg); font-weight:650; box-shadow:0 0 0 1px var(--nw-line-soft); }
+.co-tabs button:focus-visible { outline:2px solid var(--nw-accent); outline-offset:2px; }
+.co-head { display:flex; gap:16px; align-items:center; }
+.co-mark { flex:none; width:76px; height:76px; border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.co-mark b { font-size:38px; font-weight:800; line-height:1; }
+.co-mark small { font-size:12px; font-weight:700; }
+.co-say { display:flex; flex-direction:column; gap:4px; font-size:var(--nw-fs-text); line-height:1.5; min-width:0; }
+.co-trend { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.co-trend.up { color:color-mix(in oklab, var(--nw-benefit) 65%, var(--nw-fg)); }
+.lt-A { background:#6cc4a0; color:#0f2a1f; } .lt-B { background:#9fd6a8; color:#17301d; } .lt-C { background:#e9c46a; color:#2e260d; }
+.lt-D { background:#f0a35e; color:#331d08; } .lt-E { background:#e98a7a; color:#3a1510; }
+.co-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; }
+.co-tile { display:flex; flex-direction:column; gap:4px; padding:12px; border-radius:var(--nw-radius); background:var(--nw-surface); min-width:0; }
+.co-tn { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.co-tn i { font-style:normal; font-weight:800; width:24px; height:24px; border-radius:7px; display:flex; align-items:center; justify-content:center; }
+.co-tile b { font-size:var(--nw-fs-case); font-weight:650; font-variant-numeric:tabular-nums; }
+.co-tile small { font-size:var(--nw-fs-small); color:var(--nw-fg2); line-height:1.4; }
+.co-rows { display:flex; flex-direction:column; gap:8px; }
+.co-h { font-weight:650; font-size:var(--nw-fs-text); }
+.co-row { display:grid; grid-template-columns:110px minmax(0,1fr) auto minmax(0,1fr) 64px; gap:10px; align-items:start; padding:12px 14px;
+  border-radius:var(--nw-radius); background:var(--nw-surface); font-size:var(--nw-fs-small); line-height:1.5; }
+.co-nm { font-weight:650; font-size:var(--nw-fs-text); }
+.co-ar { color:var(--nw-fg2); }
+.co-bt { color:color-mix(in oklab, var(--nw-benefit) 65%, var(--nw-fg)); } .co-bt.calm { color:var(--nw-fg2); }
+.co-g { text-align:right; font-variant-numeric:tabular-nums; } .co-g b { color:color-mix(in oklab, var(--nw-benefit) 65%, var(--nw-fg)); font-size:var(--nw-fs-text); }
+.co-toa { display:flex; flex-direction:column; gap:4px; padding:12px 14px; border-radius:var(--nw-radius); font-size:var(--nw-fs-text); line-height:1.5;
+  background:color-mix(in oklab, var(--nw-benefit) 12%, var(--nw-surface)); }
+.co-foot { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); line-height:1.45; }
+@container (max-width: 560px) {
+  .co-row { grid-template-columns:minmax(0,1fr) 64px; }
+  .co-nm { grid-column:1 / -1; } .co-ar { display:none; } .co-was, .co-bt { grid-column:1; } .co-g { grid-row:2 / span 2; grid-column:2; }
+}
