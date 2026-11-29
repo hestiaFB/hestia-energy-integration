@@ -69,6 +69,15 @@ class GasHome(InventedHome):
         await self.setup({"gas_price": 0.105, "gas_kwh_m3": 11.0})
         self.assertAlmostEqual(self.hass.data[API_KEY].gas_price(), 0.105, places=4)
 
+    async def test_the_saving_card_is_marked_each_period(self):
+        _, c = await self.setup()
+        found = c.data["economies"]
+        self.assertEqual(set(found), {"jour", "semaine", "mois"})
+        day = found["jour"]
+        self.assertIsNotNone(day)
+        self.assertEqual(day["titre"], "Hier")
+        self.assertFalse({"chauffage"} & {t["id"] for t in day["tuiles"]})
+
     async def test_the_panel_finds_the_gas(self):
         from custom_components.hestia_energy import hub_view
         _, c = await self.setup()

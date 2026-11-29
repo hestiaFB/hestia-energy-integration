@@ -1,3 +1,13 @@
+## 1.0.2b1 — Pour économiser, noté
+
+### Nouveautés
+
+- **« Pour économiser » devient un bilan noté**, sur hier, la semaine ou le mois (au choix, en haut de la partie). Une note sur 100 et sa lettre, sur la même échelle que Hestia Confort : A à partir de 85, puis B, C, D, E. Une phrase résume la période (« Hier, 3,42 € d’électricité. 0,47 € auraient pu être évités… ») et dit si la note monte ou baisse.
+- Quatre tuiles notées : les **bons moments** (machines lancées au soleil ou en heures creuses), la **veille**, le **soleil gardé** (avec des panneaux) et le **chauffe-eau**. La note de la maison pèse chacune selon les euros en jeu ; une tuile sans données ne la fait jamais baisser.
+- Appareil par appareil : ce qui s’est passé, ce qui aurait été mieux (au soleil quand ce jour-là en avait en trop, sinon en départ différé) et ce que ça aurait évité. Puis « Pour passer en A » : quoi changer, et combien sur un an à ce rythme.
+- La note ne juge que ce que vous pouvez changer, jamais le prix du kWh ni le temps. Le chauffage n’y est pas : c’est Hestia Chauffage qui le juge.
+- La carte « Conseils » montre ce même bilan.
+
 ## 1.0.1b8 — Le chauffage compté par Hestia Chauffage seulement
 
 ### Changements
