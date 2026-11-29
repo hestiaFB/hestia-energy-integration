@@ -251,6 +251,39 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         h._ledger(now + timedelta(minutes=30), 2400.0, 2400.0, {"prix": 0.27})
         self.assertAlmostEqual(h.ledger["2026-11-26"]["hestia_kwh"], 0.6, places=3)
 
+    async def test_the_plan_is_counted_on_the_heaters_meter(self):
+        """Frank, 29 Nov. 2026: the card's bilan read more than the heater took. Driven by Hestia, the plan is counted on
+        the heater's own meter, not on its power set: a tank whose thermostat has cut heats nothing."""
+        from types import SimpleNamespace
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique", "prise": "switch.prise_chauffe_eau"}})
+        h = c.heater
+        watts = {"w": 0.0}
+        h.meter = lambda: SimpleNamespace(power=SimpleNamespace(rate="sensor.chauffe_eau_w"))
+        c._reading = lambda _rate: SimpleNamespace(watts=watts["w"])
+        h.on, h.tank.kwh = True, 1.0
+        now = datetime(2026, 11, 28, 12, 0, tzinfo=c.tz)
+        h._ledger_at = now
+        h.update(now + timedelta(minutes=5))
+        self.assertEqual(h.ledger.get("2026-11-28", {}).get("hestia_kwh", 0.0), 0.0)
+        watts["w"] = 1800.0
+        h.on = True
+        h.update(now + timedelta(minutes=10))
+        self.assertAlmostEqual(h.ledger["2026-11-28"]["hestia_kwh"], 0.15, places=3)
+
+    async def test_a_run_in_the_sun_is_not_kept_on_once_the_clouds_come(self):
+        """Frank, 29 Nov. 2026: begun in the sun at 10 h 49, the heater went on until the tank was full at 13 h 53, at
+        peak price at the end. Only a plug just switched on is kept on a few minutes more."""
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique", "prise": "switch.prise_chauffe_eau"}})
+        h = c.heater
+        now = datetime(2026, 11, 28, 12, 0, tzinfo=c.tz)
+        h.on, h._changed_at = True, now - timedelta(minutes=5)
+        self.assertTrue(h._keep_on(now, True, False))
+        h._changed_at = now - timedelta(hours=1)
+        self.assertFalse(h._keep_on(now, True, False))
+        self.assertFalse(h._keep_on(now - timedelta(minutes=55), False, False))   # full: nothing to keep
+        h.on = False
+        self.assertFalse(h._keep_on(now, True, False))
+
     async def test_a_full_tank_is_not_kept_on(self):
         _, c = await self.setup({"chauffe_eau": {"mode": "automatique", "prise": "switch.prise_chauffe_eau"}})
         h = c.heater
