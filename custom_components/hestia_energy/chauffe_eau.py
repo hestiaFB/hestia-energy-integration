@@ -248,7 +248,11 @@ class WaterHeater:
                 self.tank.full_at = now
         if not real:
             self._follow_real(now, tz, heater_w, need_at(local.date()), times, capacity, probe)
-        self._ledger(now, heater_w, power_kw * 1000 if self.on and room > 0.05 else 0.0, live)
+        # What the plan heated: the heater's own meter when Hestia drives it (its thermostat cuts when the tank is full,
+        # and the heater's power is not always the one set), the power set otherwise. Before 1.0.2b2 the power set,
+        # always: a tank full before the reserve said so was counted heating, and the card's bilan read too high.
+        planned_w = (heater_w if real and heater_w is not None else power_kw * 1000) if self.on and room > 0.05 else 0.0
+        self._ledger(now, heater_w, planned_w, live)
 
         # The sun measured against the forecast: the clouds come (or go) before the forecast says so.
         sun_w, house_w = live.get("soleil_w"), live.get("maison_w")
@@ -282,7 +286,7 @@ class WaterHeater:
             # Kept on a few minutes more only while there is room: a full tank (after « Chauffer maintenant », say) heats
             # nothing, and a quarter hour at peak price would read as « hot water first » (1.0.1b6).
             has_room = (self.tank.kwh or 0.0) < capacity - 0.05
-            self.plan = wh.make_plan(slots, self.tank.kwh or 0.0, settings, keep_on=self.on and has_room and not near_breaker)
+            self.plan = wh.make_plan(slots, self.tank.kwh or 0.0, settings, keep_on=self._keep_on(now, has_room, near_breaker))
             self._clouds = bool(previous and previous.on and previous.on[0] and previous.source[0] in ("soleil", "soleil_partiel")
                                 and not self.plan.on[0] and self._ratio is not None and self._ratio < 0.5)
             self._planned_at, self._mode_planned = now, mode
@@ -372,6 +376,13 @@ class WaterHeater:
                 return "hygiene", True
             return plan.source[0] or "heures_creuses", True
         return ("plein" if full else "attente"), False
+
+    def _keep_on(self, now: datetime, has_room: bool, near_breaker: bool) -> bool:
+        """The plug just switched on is kept on a few minutes more (no flicker), and only then. Before 1.0.2b2 it was
+        kept on as long as it was on: a run begun in the sun went on until the tank was full, at peak price once the
+        clouds came (Frank's home, 28 Nov. 2026: 10 h 49 to 13 h 53, the panels at 485 W at the end)."""
+        return bool(self.on and has_room and not near_breaker and self._changed_at is not None
+                    and now - self._changed_at < MIN_SWITCH)
 
     def boost(self, now: datetime) -> None:
         """« Chauffer maintenant » (the forced heating): until the tank is full (at most 4 hours), then the plan again."""

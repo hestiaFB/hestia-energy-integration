@@ -1,3 +1,24 @@
+## 1.0.2b3 — Ma maison, une fiche pour toutes les briques
+
+### Nouveautés
+
+- « Ma maison », dans le menu Hestia-FB, sous « Accueil Hestia-FB » : la maison décrite une seule fois, lue par toutes les briques. Onze questions, une à la fois : le logement, son époque, l'isolation, le vitrage, les murs, le chauffage, l'eau chaude, les habitants, les pièces et la surface chauffée. Chaque question accepte « Je ne sais pas ».
+- Les pièces sont les zones de Home Assistant, avec leur surface, leur hauteur sous plafond, les côtés de leurs fenêtres et une case « Chauffée ». « Ajouter une pièce » peut créer la zone dans Home Assistant. Hestia ne renomme et ne supprime jamais une zone.
+
+### Améliorations
+
+- Le passage de l'ancien nom au nom Hestia est le même dans toutes les briques.
+
+## 1.0.2b2 — La veille et le chauffe-eau notés comme leurs cartes
+
+### Corrections
+
+- **« Pour économiser » lit la veille comme la carte Veille** : sur les heures les plus calmes des 28 dernières nuits, et plus sur l’heure la plus basse de la seule nuit d’hier. Une nuit de chauffage faisait monter la veille (659 W au lieu de 191 W) et tirait la note vers E, alors que le chauffage n’est pas jugé ici.
+- Le coût de la veille prend le même prix moyen du kWh que la carte Veille.
+- **Le chauffe-eau dit la même chose dans les deux cartes.** « Pour économiser » le compare maintenant, comme la carte Chauffe-eau, à la même eau chauffée en heures creuses seules.
+- **Une chauffe au soleil s’arrête quand le soleil s’en va.** Une fois allumé, le chauffe-eau restait allumé jusqu’au plein, même au prix fort quand les nuages arrivaient (samedi 28 : de 10 h 49 à 13 h 53, les panneaux à 485 W à la fin). Maintenant, toutes les 5 minutes, Hestia compare le soleil vraiment mesuré au prix des heures creuses de la nuit, et coupe dès qu’il ne vaut plus le coup (après 10 minutes au moins, pour ne pas faire clignoter la prise).
+- **« Ce que le plan a coûté » compte ce que le chauffe-eau a vraiment pris** quand Hestia le pilote, lu sur sa prise. Avant, il comptait la puissance réglée tant que la prise était allumée, même après l’arrêt du chauffe-eau par son thermostat (ballon plein) : le plan paraissait plus cher qu’il ne l’était.
+
 ## 1.0.2b1 — Pour économiser, noté
 
 ### Nouveautés
