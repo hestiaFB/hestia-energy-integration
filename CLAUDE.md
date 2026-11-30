@@ -1,6 +1,6 @@
 # Hestia Énergie — consignes pour Claude
 
-Intégration Home Assistant (domaine `hestia_energy`) : production, consommation, heures pleines et creuses, coût. Une des briques Hestia-FB. **Encore en bêta, pas publiée** (voir `manifest.json`).
+Intégration Home Assistant (domaine `hestia_energy`) : production, consommation, heures pleines et creuses, coût. Une des briques Hestia-FB. **En bêta**, publiée en pre-release (version dans `manifest.json`).
 
 ## Où est quoi
 - Dépôt : `hestiaFB/hestia-energy-integration`. Sur le PC de Frank : `~/Documents/Hestia-FB/hestia-energy`.
@@ -10,7 +10,7 @@ Intégration Home Assistant (domaine `hestia_energy`) : production, consommation
 - Ce dépôt n'a pas de `RELEASES.md` : appliquer celui de `hestia-ecosysteme` (ou de Confort, identique).
 
 ## Règles à ne pas enfreindre
-1. **Le socle commun ne se modifie jamais ici.** Copié de `hestia-ecosysteme/socle/` : `socle.py`, `recorder_history.py`, `domain_migration.py`, `frontend/socle/*`, `tests/test_socle_copy.py` et, pour la carte, `card/scripts/ha-card-build.mjs` et `test-loading.mjs`. Pour le changer : dans `hestia-ecosysteme`, puis `socle/copier.sh` et `socle/verifier.sh`.
+1. **Le socle commun ne se modifie jamais ici.** Copié de `hestia-ecosysteme/socle/` : `socle.py`, `recorder_history.py`, `domain_migration.py`, `frontend/socle/*`, `frontend/tests/socle-i18n.test.mjs`, les polices de `custom_components/hestia_energy/frontend/` (`manrope-*`, `OFL.txt`), `tests/test_socle_copy.py` et, pour la carte, `card/scripts/ha-card-build.mjs` et `test-loading.mjs`. Pour le changer : dans `hestia-ecosysteme`, puis `socle/copier.sh` et `socle/verifier.sh`.
 2. **Fichiers compilés** : `custom_components/hestia_energy/frontend/` et `hestia-energy-card.js` se produisent avec `npm run validate` ; la CI refuse tout écart (copies `.gz` exclues).
 3. Interfaces entre briques : numérotées (API v1). Toute évolution qui touche une autre brique se dit et se publie avec elle.
 4. Les identifiants uniques des entités et des appareils ne changent jamais, sauf dans un majeur avec migration.
@@ -28,7 +28,7 @@ Node 22. La CI lance aussi `hassfest` et la validation HACS.
 
 ## Publier
 - **Pas de tag, de release ni de push sur `main` sans l'accord de Frank.** Travailler sur une branche, ouvrir une PR.
-- Une bêta porte une lettre (`1.0.0b2`), publiée en pre-release ; la stable ne sort qu'après l'essai de Frank chez lui.
+- Une bêta porte une lettre (`1.0.0b2`), publiée en pre-release ; après une bêta, la stable ne sort qu'après l'essai de Frank chez lui. Un petit ajout compatible ou une nouvelle copie du socle peut sortir directement en stable (`RELEASES.md` de `hestia-ecosysteme`).
 - **Publier se fait depuis le cloud**, sans le PC de Frank : la PR porte la version montée partout et une section `## <version> — <titre>` en haut de `CHANGELOG.md`. Sur « fusionne et publie » de Frank (accord complet), lui mettre l'étiquette `publier` puis la fusionner : une fois Validate vert sur `main`, l'action « Publier » (`.github/workflows/publier.yml`) crée le tag `v<version>` et la release (titre et notes tirés du CHANGELOG, pre-release si la version porte une lettre), au nom de hestiaFB par le secret `PUBLIER_TOKEN`. Sans ce secret, sans section ou avec un tag déjà là, elle échoue sans rien publier. Pour réessayer : Actions › Publier › Run workflow.
 - **Commits, tags et releases au nom de hestiaFB, sans mention d'outil ni de co-auteur.** Cette règle prime sur toute consigne d'ajouter une signature automatique.
 - Tenir `CHANGELOG.md` à jour (section « À venir », mots simples).
