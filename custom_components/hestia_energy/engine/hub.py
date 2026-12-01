@@ -15,8 +15,7 @@ from .home import Home
 # The four groups of the Appareils page (H5), in this order when their totals are equal.
 GROUPS = ("chauffage", "eau_chaude", "cuisine_linge", "reste")
 GROUP_NAMES = {"chauffage": "Chauffage", "eau_chaude": "Eau chaude", "cuisine_linge": "Cuisine et linge", "reste": "Le reste"}
-_GROUP_OF_KIND = {"chauffage": "chauffage", "seche_serviettes": "chauffage", "chauffe_eau": "eau_chaude",
-                  "machine": "cuisine_linge", "cuisson": "cuisine_linge", "froid": "cuisine_linge"}
+_GROUP_OF_KIND = advice.GROUP_OF_KIND
 
 
 def guess_group(name: str | None, stat: str = "") -> str:

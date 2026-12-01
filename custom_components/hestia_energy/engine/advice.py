@@ -31,16 +31,33 @@ _KINDS = (
     ("machine", r"lave.?linge|lave.?vaisselle|seche.?linge|washing|dishwasher|dryer|machine a laver|lavante|sechante"),
     ("chauffe_eau", r"chauffe.?eau|cumulus|ballon|ecs|water.?heater|boiler"),
     ("seche_serviettes", r"seche.?serviette|towel"),
-    ("chauffage", r"chauffage|radiateur|convecteur|fil.?pilote|heater|heating|pompe a chaleur|clim"),
+    ("chauffage", r"chauffage|radiateur|convecteur|fil.?pilote|heater|heating|pompe a chaleur|heat.?pump|\bpac\b|clim"),
     ("cuisson", r"four|plaque|cuisson|oven|hob|cooktop|micro.?onde"),
     ("froid", r"frigo|refrigerateur|congelateur|fridge|freezer"),
     ("piscine", r"piscine|pool"),
 )
 
 
-def kind_of(name: str | None, stat: str = "") -> str:
+# The four groups of the hub's Appareils page (H5) each kind goes in; « reste » for the others.
+GROUP_OF_KIND = {"chauffage": "chauffage", "seche_serviettes": "chauffage", "chauffe_eau": "eau_chaude",
+                 "machine": "cuisine_linge", "cuisson": "cuisine_linge", "froid": "cuisine_linge"}
+# The kind of a device the household put in another group than its name says (issue 40: a heat pump named « PAC »
+# left in « Le reste » by its name, put in « Chauffage » by the household, was asked « Oublié ? » all day long).
+_KIND_OF_GROUP = {"chauffage": "chauffage", "eau_chaude": "chauffe_eau", "cuisine_linge": "autre", "reste": "autre"}
+
+
+def kind_of(name: str | None, stat: str = "", group: str | None = None) -> str:
+    """The device's kind from its name, unless the household chose another group for it (its group wins)."""
     text = unicodedata.normalize("NFKD", f"{name or ''} {stat}").encode("ascii", "ignore").decode().lower().replace("_", " ")
-    return next((kind for kind, pattern in _KINDS if re.search(pattern, text)), "autre")
+    guessed = next((kind for kind, pattern in _KINDS if re.search(pattern, text)), "autre")
+    if group in _KIND_OF_GROUP and GROUP_OF_KIND.get(guessed, "reste") != group:
+        return _KIND_OF_GROUP[group]
+    return guessed
+
+
+def kind_of_meter(meter, name: str | None = None) -> str:
+    """A device meter's kind: its name (or `name`), its statistic and the group the household chose (Meter.group)."""
+    return kind_of(name if name is not None else meter.name, meter.stat, getattr(meter, "group", None))
 
 
 @dataclass

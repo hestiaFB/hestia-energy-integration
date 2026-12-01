@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 import dataclasses
 
 from . import phrases, report, tariff
-from .advice import kind_of
+from .advice import kind_of_meter
 from .rows import Rows
 
 SUN_KWH = 0.3              # an hour sending this much: the sun is in excess (the old rule, kept when bought is unknown)
@@ -105,7 +105,7 @@ def usage(home, contract, table, now: datetime, names: dict | None = None) -> di
         if reading.meter.included_in:
             continue
         name = reading.meter.name or (names or {}).get(reading.meter.stat) or reading.meter.stat
-        kind = kind_of(name, reading.meter.stat)
+        kind = kind_of_meter(reading.meter, name)
         if kind not in SHIFTABLE:
             continue
         found = _device(reading.series.between(start, end), sent, grid, sunny, offpeak, tz, end, home.sent is not None)

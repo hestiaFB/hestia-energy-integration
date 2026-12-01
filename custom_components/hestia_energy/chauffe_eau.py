@@ -93,7 +93,7 @@ class WaterHeater:
         devices = page.devices
         if chosen:
             return next((m for m in devices if m.stat == chosen), None)
-        return next((m for m in devices if advice.kind_of(m.name or self.c.device_names.get(m.stat), m.stat) == "chauffe_eau"), None)
+        return next((m for m in devices if advice.kind_of_meter(m, m.name or self.c.device_names.get(m.stat)) == "chauffe_eau"), None)
 
     def found(self) -> bool:
         s = self.settings

@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from . import baseline, phrases, report, tariff
-from .advice import kind_of
+from .advice import kind_of_meter
 
 LETTERS = ((85, "A"), (70, "B"), (55, "C"), (40, "D"))
 CYCLE_KWH = 0.2            # an hour above this: the device runs (engine/habits.py)…
@@ -229,7 +229,7 @@ def judge(home, contract, table: dict, start: datetime, end: datetime, prices: P
         if reading.meter.included_in:
             continue
         name = (reading.meter.name or (names or {}).get(reading.meter.stat) or reading.meter.stat).strip()
-        kind = kind_of(name, reading.meter.stat)
+        kind = kind_of_meter(reading.meter, name)
         if kind not in ("machine", "chauffe_eau"):
             continue
         found = _runs(reading.series.between(start, end), sent, grid, prices, tz)
@@ -273,7 +273,7 @@ def judge(home, contract, table: dict, start: datetime, end: datetime, prices: P
                      "gain": round(gain, 2) if gain >= MIN_GAIN else None})
         gains["chauffe_eau"] = gain
 
-    night_w = _baseload(home.bought, tz, start, end)
+    night_w = _baseload(baseline.standby(home), tz, start, end)
     average = baseline.average_price(prices.peak, prices.night)       # the « Veille » card's price of a constant power
     if night_w is not None and average is not None:
         euros = night_w / 1000 * 24 * days * average

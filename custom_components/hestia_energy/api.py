@@ -174,7 +174,10 @@ class HestiaEnergyApi:
         the heating's share against the cold (1.0.1b7; Frank, 27 Nov. 2026: what concerns the heating is Hestia
         Heating's). Each: `day` (a date), `electricity_kwh` (the home's consumption) and `electricity_complete`;
         `gas_kwh`, `gas_quantity` (in `gas_unit`: « kWh » or « m³ ») and `gas_complete` when the home has gas.
-        Quantities only, no use guessed: the heating, the cooking and the hot water are together. Empty without data."""
+        Quantities only, no use guessed: the heating, the cooking and the hot water are together. Since 1.0.3b2
+        (compatible addition, issue 40): `heating_measured_kwh`, what the devices of the Energy page the household put
+        in « Chauffage » (or named so: a heat pump) measured that day, when there is one; it is in `electricity_kwh`
+        too. Empty without data."""
         if not self.coordinator or start > end or (end - start).days > 400:
             return []
         c = self.coordinator

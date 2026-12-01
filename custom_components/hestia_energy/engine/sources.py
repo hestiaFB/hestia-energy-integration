@@ -9,7 +9,7 @@ Plain Python: the page comes in as the dict `energy/get_prefs` returns, the stat
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import re
 import unicodedata
 
@@ -68,6 +68,8 @@ class Meter:
     # devices only: the meter that contains this one (sub-meters: its remainder only, nothing counted twice).
     included_in: str | None = None
     forecasts: tuple[str, ...] = ()
+    # devices only: the group the household chose in the hub (« chauffage »…), over the one its name says (issue 40).
+    group: str | None = None
 
     @property
     def external(self) -> bool:
@@ -158,6 +160,13 @@ def _grid_old(page: EnergyPage, source: dict) -> None:
         if flow.get("stat_energy_to"):
             price = Price(flow.get("entity_energy_price"), _num(flow.get("number_energy_price")), flow.get("stat_compensation"))
             page.exports.append(Meter("export", flow["stat_energy_to"], flow.get("name"), price, power))
+
+
+def with_groups(page: EnergyPage, groups: dict | None) -> EnergyPage:
+    """The page with each device's group as the household chose it (Réglages `groups`, {statistic: group})."""
+    if groups:
+        page.devices = [replace(m, group=groups.get(m.stat)) for m in page.devices]
+    return page
 
 
 def read_page(prefs: dict | None) -> EnergyPage:

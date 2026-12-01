@@ -169,7 +169,7 @@ class EnergyCoordinator:
         self.battery.learned = list((await self.battery_store.async_load() or {}).get("capacites_kwh") or [])
         # The regulated tariffs embedded in the brick: a file, read in a worker thread (never on the loop).
         self.table = await self.hass.async_add_executor_job(tariff.load_regulated)
-        self.page = sources.read_page(await reader.energy_prefs(self.hass))
+        self.page = sources.with_groups(sources.read_page(await reader.energy_prefs(self.hass)), self.settings.get("groups"))
         self.extras = reader.detect(self.hass)
         self._switch_off()
         self.level = sources.equipment(self.page)
@@ -372,7 +372,7 @@ class EnergyCoordinator:
     async def _refresh(self, full: bool) -> None:
         prefs = await reader.energy_prefs(self.hass)
         before = self.rows
-        self.page = sources.read_page(prefs)
+        self.page = sources.with_groups(sources.read_page(prefs), self.settings.get("groups"))
         self.extras = reader.detect(self.hass)
         self.extras["prevision"] = any(m.forecasts for m in self.page.solar)
         self.extras["battery_soc"] = self._battery_soc()
@@ -407,7 +407,8 @@ class EnergyCoordinator:
         # once a day; at start, the two looks for a late extension). Only the reports below are made again
         # (audit of 9 Nov. 2026: each hour read the whole year again, 13 s on the lab).
         built_with = (prefs, kva, tuple(self.extras["channels"]), tuple(sorted(self.reference.items())),
-                      repr(self.settings.get("extensions")), repr(self.settings.get("stove_fuel")))
+                      repr(self.settings.get("extensions")), repr(self.settings.get("stove_fuel")),
+                      repr(sorted((self.settings.get("groups") or {}).items())))
         if full or self.home_raw is None or built_with != self._built_with or self.rows != before:
             raw = await self.hass.async_add_executor_job(
                 engine_home.build, self.page, self.rows, self.tz, first, kva, self.extras["channels"])
@@ -637,6 +638,11 @@ class EnergyCoordinator:
         for day, g in found.items():
             days.setdefault(day, {}).update({"gas_kwh": round(g.kwh, 3), "gas_quantity": round(g.quantity, 4),
                                             "gas_complete": g.complete})
+        # The heating measured by a plug of the Energy page (issue 40: a heat pump), for Hestia Heating to count it.
+        for reading in baseline.heating_readings(home):
+            for day, t in stats.days(reading.series, self.tz).items():
+                entry = days.setdefault(day, {})
+                entry["heating_measured_kwh"] = round(entry.get("heating_measured_kwh", 0.0) + t.kwh, 3)
         self.energy_days = days
 
     def _reports(self, now: datetime, prices: dict, export_price: float | None) -> dict:
@@ -668,8 +674,9 @@ class EnergyCoordinator:
         known = report.known_until(home)
         month = report.month(home, self.contract, self.table, local.year, local.month, min(now, known) if known else now)
         # Seven nights hour by hour are enough (HA Linky keeps its last week so): the same figure as the advice « à froid ».
-        base = baseline.baseload(home.bought, self.tz, min_nights=daily.MIN_NIGHTS) if home.bought else None
-        rise = baseline.rise(home.bought, self.tz, local.date()) if home.bought and base else None
+        standby = baseline.standby(home)   # the heating measured left out (issue 40)
+        base = baseline.baseload(standby, self.tz, min_nights=daily.MIN_NIGHTS) if standby else None
+        rise = baseline.rise(standby, self.tz, local.date()) if standby and base else None
         self._learn_runs()
         heat = self._heating(home, local, month, self.weather_cold)
         panels = self._panels(local)
@@ -781,7 +788,7 @@ class EnergyCoordinator:
         limits, hours = {}, {}
         for meter in self.page.devices if self.page else []:
             rows = self.rows.get(meter.power.rate) if meter.power.rate else None
-            if not rows or advice.kind_of(meter.name, meter.stat) == "chauffage":   # its thermostat decides
+            if not rows or advice.kind_of_meter(meter) == "chauffage":   # its thermostat decides
                 continue
             name = meter.name or meter.stat
             if (limit := anomaly.run_limit(rows)) is not None:
@@ -1022,7 +1029,7 @@ class EnergyCoordinator:
             reading = self._reading(meter.power.rate)
             watts = reading.watts if reading else None
             if watts is not None and watts >= 50:
-                kind = advice.kind_of(meter.name, meter.stat)
+                kind = advice.kind_of_meter(meter)
                 name = meter.name or meter.stat
                 # On since: its whole hours in the statistics, plus the hour under way (it runs now).
                 hours = self.run_hours.get(name, 0) + now.astimezone(self.tz).minute / 60
@@ -1098,10 +1105,10 @@ class EnergyCoordinator:
         red_hp = tariff.price_at(self.contract, self.table, now, self.tz, tariff.HP, "rouge")
         red_hc = tariff.price_at(self.contract, self.table, now, self.tz, tariff.HC, "rouge")
         # What can wait for the night: the machines and the water heater of the Energy page.
-        names = [(self._name_of(m), m.stat) for m in (self.page.devices if self.page else [])]
+        names = [(self._name_of(m), m) for m in (self.page.devices if self.page else [])]
         out["advice"] = {"colour_now": today, "colour_next": tomorrow,
                          "red_factor": red_hp / red_hc if red_hp and red_hc else None,
-                         "shiftable": [n for n, stat in names if advice.kind_of(n, stat) in ("machine", "chauffe_eau")]}
+                         "shiftable": [n for n, m in names if advice.kind_of_meter(m, n) in ("machine", "chauffe_eau")]}
         return out
 
     def _name_of(self, meter) -> str:
@@ -1210,11 +1217,12 @@ def _hours(home, day: date) -> list[dict]:
 
 
 def _baseloads(home, day: date, days: int = 30) -> list[dict]:
-    if home.bought is None:
+    standby = baseline.standby(home)
+    if standby is None:
         return []
     out = []
     for k in range(days - 1, -1, -1):
-        b = baseline.baseload(home.bought, home.tz, day - timedelta(days=k))
+        b = baseline.baseload(standby, home.tz, day - timedelta(days=k))
         if b is not None:
             out.append({"jour": b.end.isoformat(), "w": b.watts})
     return out

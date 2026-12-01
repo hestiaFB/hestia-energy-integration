@@ -97,7 +97,8 @@ def contract_option(home, contract, table, now: datetime) -> dict | None:
 
 def baseload(home, price: float | None) -> dict | None:
     """« Cherchez ce qui tourne la nuit » from the nights known hour by hour (seven are enough to say it)."""
-    found = baseline.baseload(home.bought, home.tz, min_nights=MIN_NIGHTS) if home.bought else None
+    standby = baseline.standby(home)
+    found = baseline.baseload(standby, home.tz, min_nights=MIN_NIGHTS) if standby else None
     euros = baseline.yearly_euros(found.watts, price) if found else None
     if found is None or euros is None or found.watts < BASELOAD_W:
         return None

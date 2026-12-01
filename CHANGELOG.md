@@ -1,3 +1,15 @@
+## 1.0.3b2 — La pompe à chaleur n'est plus une veille
+
+### Corrections
+
+- **Le groupe choisi sur la page Appareils compte partout** (issue 40). Avant, il ne servait qu'à l'affichage : ailleurs, Hestia devinait encore l'appareil à son nom. Une pompe à chaleur appelée « PAC », rangée dans « Chauffage », recevait « Oublié ? » toute la journée.
+- Le chauffage n'est plus compté dans « Ce qui tourne la nuit » ni dans le chiffre de la veille : un appareil qui chauffe la nuit n'est pas une veille. Hestia retire ce que mesurent ses prises de la consommation de la maison la nuit.
+- « PAC » et « heat pump » sont reconnus comme du chauffage.
+
+### Pour les autres briques
+
+- L'interface donne aussi, pour chaque jour, ce que les appareils du groupe « Chauffage » ont mesuré (`heating_measured_kwh`, ajout compatible). Hestia Chauffage le lit pour compter une pompe à chaleur mesurée par une prise.
+
 ## 1.0.3b1 — Une chauffe complète par jour
 
 ### Nouveautés

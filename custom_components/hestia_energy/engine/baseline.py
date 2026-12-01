@@ -5,6 +5,9 @@ Read on the energy bought hour by hour between midnight and 6 h, over the last 2
 600 W in January and 250 W in June, the 5th centile 230 to 260 W all year. Night hours have no sun: what is bought is
 what is used (level 0 is enough), but it needs hourly data (« disponible quand la demi-heure arrive »).
 
+The heating measured by a plug of the Energy page (a heat pump, radiators: the household's group « Chauffage », or
+its name) is left out (`standby`, issue 40): heating at night is no standby.
+
 The drift compares today's baseload with the lowest of the past months (`veille_hausse`, PHRASES.md § 3.2): only a rise
 held for 7 days and larger than 30 W and 15 % is said.
 """
@@ -13,7 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta, tzinfo
 
-from .stats import Series
+from .advice import kind_of_meter
+from .stats import Hour, Series
 
 NIGHT = (0, 6)            # local hours, start included, end excluded
 WINDOW_DAYS = 28
@@ -57,6 +61,38 @@ def _night_hours(series: Series, tz: tzinfo) -> list[tuple[date, float]]:
         if NIGHT[0] <= local.hour < NIGHT[1]:
             hours.append((local.date(), hour.kwh))
     return hours
+
+
+def heating_readings(home) -> list:
+    """The devices of the Energy page that heat (the household's group « Chauffage », else their name), each counted
+    once (a sub-meter is in its parent's figures)."""
+    return [r for r in home.of("device") if not r.meter.included_in and kind_of_meter(r.meter) == "chauffage"]
+
+
+def standby(home) -> Series | None:
+    """What is bought, less the heating measured hour by hour: the series the « Veille » is read on (issue 40, a heat
+    pump running all night counted as standby). An hour whose heating is unknown is unknown. The bought series itself
+    without any heating measured."""
+    if home.bought is None:
+        return None
+    heating = [r.series for r in heating_readings(home)]
+    if not heating:
+        return home.bought
+    key = ("standby", tuple((id(s.hours), len(s.hours)) for s in heating))
+    return home.bought.memo(key, lambda: _minus(home.bought, heating))
+
+
+def _minus(bought: Series, heating: list[Series]) -> Series:
+    used: list[dict] = [{h.start: h.kwh for h in s.hours if h.hours == 1} for s in heating]
+    hours = []
+    for h in bought.hours:
+        if h.kwh is None or h.hours != 1:
+            hours.append(h)
+            continue
+        parts = [u.get(h.start) for u in used]
+        kwh = None if any(p is None for p in parts) else max(0.0, h.kwh - sum(parts))
+        hours.append(Hour(h.start, kwh, 1))
+    return Series(f"{bought.stat}#veille", hours)
 
 
 def yearly_euros(watts: float, price_per_kwh: float | None) -> float | None:
