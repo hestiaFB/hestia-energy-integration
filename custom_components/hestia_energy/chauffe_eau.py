@@ -32,6 +32,8 @@ LEDGER_DAYS = 35
 SAVE_EVERY = timedelta(minutes=10)
 DEFAULT_NEED_KWH = 5.0
 DEFAULT_POWER_KW = 2.0
+PAST = timedelta(hours=24)            # what the card draws of what happened (1.0.3b1)
+BUCKET = timedelta(minutes=15)
 
 
 class WaterHeater:
@@ -61,6 +63,14 @@ class WaterHeater:
         self._dirty = False
         self._ledger_at: datetime | None = None
         self._mode_planned: str | None = None
+        # The sun measured (1.0.3b1): since when it has been enough, or not enough, and whether Hestia heats on it.
+        self._sun_ok_since: datetime | None = None
+        self._sun_low_since: datetime | None = None
+        self._sun_on = False
+        # What happened, by quarter hour (UTC start, ISO): reserve %, heated kWh, of it in the sun, sun to spare kWh,
+        # hours counted, off-peak (the card's last 24 hours, 1.0.3b1).
+        self.past: dict[str, list] = {}
+        self._past_at: datetime | None = None
 
     # --- settings and what is found ---------------------------------------------------------------------------
 
@@ -94,10 +104,12 @@ class WaterHeater:
         self.tank = wh.Tank.from_dict(kept.get("reserve"))
         self.real = wh.Tank.from_dict(kept.get("reserve_reelle"))
         self.ledger = {d: v for d, v in (kept.get("jours") or {}).items() if isinstance(v, dict)}
+        self.past = {k: v for k, v in (kept.get("passe") or {}).items() if isinstance(v, list) and len(v) == 6}
 
     async def async_save(self) -> None:
         self._dirty = False
-        await self.store.async_save({"reserve": self.tank.as_dict(), "reserve_reelle": self.real.as_dict(), "jours": self.ledger})
+        await self.store.async_save({"reserve": self.tank.as_dict(), "reserve_reelle": self.real.as_dict(), "jours": self.ledger,
+                                     "passe": self.past})
 
     # --- every hour --------------------------------------------------------------------------------------------
 
@@ -222,12 +234,17 @@ class WaterHeater:
         capacity = wh.capacity_kwh(s.get("litres"), setpoint, learned)
         times = wh.parse_ranges(s.get("heures"))
         away = mode == wh.AWAY
-
-        def need_at(day: date) -> float:
-            return 0.0 if away else learned.need(day) or DEFAULT_NEED_KWH
-
         local = now.astimezone(tz)
         real = mode != wh.SIMULATION
+        # The need read between two cuts of the thermostat (1.0.3b1), on the tank Hestia drives, else the household's:
+        # the hours of each day underestimate it when the tank was not filled again (moins chauffé, moins appris).
+        from_cuts = (self.tank if real else self.real).need_from_cuts()
+
+        def need_at(day: date) -> float:
+            if away:
+                return 0.0
+            return max(learned.need(day) or DEFAULT_NEED_KWH, from_cuts or 0.0)
+
         # The reserve moved on: heated by the heater itself when Hestia drives it, by the plan in Simulation.
         heated = (heater_w / 1000 if heater_w is not None else (power_kw if self.on else 0.0)) if real else (power_kw if self.on else 0.0)
         seen_full = False
@@ -240,12 +257,14 @@ class WaterHeater:
             else:
                 self._idle_since = None
         room = capacity - (self.tank.kwh if self.tank.kwh is not None else capacity * 0.9)
-        self.tank.follow(now, tz, heated, need_at(local.date()), times, capacity, seen_full)
         probe = wh.reserve_from_temperature(self._number(s.get("sonde")), setpoint, capacity)
+        # Read on the heater's meter: full only when its thermostat cuts (1.0.3b1), never by the count alone.
+        measured = real and heater_w is not None and probe is None
+        self.tank.follow(now, tz, heated, need_at(local.date()), times, capacity, seen_full, measured)
         if probe is not None and real:
-            self.tank.kwh = probe
             if probe >= capacity - 0.05:
-                self.tank.full_at = now
+                self.tank.cut(now, capacity)
+            self.tank.kwh = probe
         if not real:
             self._follow_real(now, tz, heater_w, need_at(local.date()), times, capacity, probe)
         # What the plan heated: the heater's own meter when Hestia drives it (its thermostat cuts when the tank is full,
@@ -269,6 +288,12 @@ class WaterHeater:
         elif live.get("revente_w") is not None:
             spare = live["revente_w"] / 1000
 
+        panels = bool(self.c.page and self.c.page.solar)
+        tank_full = (self.tank.kwh or 0) >= capacity - 0.05
+        if self._sun_measured(now, mode, panels, spare, power_kw, tank_full):
+            self._planned_at = None
+        self._remember(now, heater_w, power_kw, spare, capacity)
+
         kva = self.c.contract.kva if self.c.contract else None
         limit_kw = kva * (1 - self.c.settings.get("margin", 0.1)) if kva else None
         bought = live.get("achat_w")
@@ -281,7 +306,8 @@ class WaterHeater:
             slots = wh.build_slots(now, tz, self._price_at(now), self._offpeak, self._sun_at, learned, need_at, times,
                                    spare, self._ratio)
             settings = wh.Settings(capacity, power_kw, min_kwh, self.c.contract.export_price if self.c.contract else None,
-                                   limit_kw, int(s.get("demarrages") or 4), hygiene_due)
+                                   limit_kw, int(s.get("demarrages") or 4), hygiene_due,
+                                   daily=mode in (wh.AUTO, wh.SIMULATION), last_full=self.tank.full_at, sun_now=self._sun_on)
             previous = self.plan
             # Kept on a few minutes more only while there is room: a full tank (after « Chauffer maintenant », say) heats
             # nothing, and a quarter hour at peak price would read as « hot water first » (1.0.1b6).
@@ -310,6 +336,75 @@ class WaterHeater:
             self.c._background(self.async_save(), f"{DOMAIN}_chauffe_eau_saved")
         return self._published(now, mode, reason, full, capacity, power_kw, learned, near_breaker)
 
+    def _sun_measured(self, now: datetime, mode: str, panels: bool, spare: float | None, power_kw: float, full: bool) -> bool:
+        """The sun as measured (1.0.3b1): Hestia heats on it once the sun to spare has covered `soleil_part` of the
+        heater's power for `soleil_attente_min` minutes, and stops once it has stayed under for `soleil_arret_min`
+        minutes, or when the thermostat cuts. Returns whether that changed (the plan is then made again at once)."""
+        s = self.settings
+        before = self._sun_on
+        if not panels or spare is None or full or mode not in (wh.AUTO, wh.SIMULATION):
+            self._sun_on, self._sun_ok_since, self._sun_low_since = False, None, None
+            return before != self._sun_on
+        threshold = power_kw * max(0.1, min(1.0, float(s.get("soleil_part") or 0.6)))
+        if spare >= threshold:
+            self._sun_low_since, self._sun_ok_since = None, self._sun_ok_since or now
+        else:
+            self._sun_ok_since, self._sun_low_since = None, self._sun_low_since or now
+        wait = timedelta(minutes=max(0, int(s.get("soleil_attente_min") or 0)))
+        stop = timedelta(minutes=max(0, int(s.get("soleil_arret_min") or 0)))
+        if self._sun_on and self._sun_low_since is not None and now - self._sun_low_since >= stop:
+            self._sun_on = False
+        elif not self._sun_on and self._sun_ok_since is not None and now - self._sun_ok_since >= wait:
+            self._sun_on = True
+        return before != self._sun_on
+
+    def _remember(self, now: datetime, heater_w: float | None, power_kw: float, spare: float | None, capacity: float) -> None:
+        """What happened, by quarter hour, for the card's last 24 hours: the reserve, what was heated and how much of it
+        in the sun, the sun to spare, the off-peak hours."""
+        last, self._past_at = self._past_at, now
+        if last is None:
+            return
+        hours = (now - last).total_seconds() / 3600
+        if hours <= 0 or hours > 0.5:
+            return
+        utc = now.astimezone(dt_util.UTC)
+        key = (utc - timedelta(minutes=utc.minute % 15, seconds=utc.second, microseconds=utc.microsecond)).isoformat()
+        heat_kw = heater_w / 1000 if heater_w is not None else (power_kw if self.on else 0.0)
+        sun_kw = max(0.0, spare or 0.0)
+        tank = self.tank if self.mode != wh.SIMULATION or self.real.kwh is None else self.real
+        pct = None if tank.kwh is None else round(tank.kwh / capacity * 100)
+        entry = self.past.setdefault(key, [pct, 0.0, 0.0, 0.0, 0.0, 1 if self._offpeak(now) else 0])
+        entry[0] = pct
+        entry[1] = round(entry[1] + heat_kw * hours, 4)
+        entry[2] = round(entry[2] + min(heat_kw, sun_kw) * hours, 4)
+        entry[3] = round(entry[3] + sun_kw * hours, 4)
+        entry[4] = round(entry[4] + hours, 4)
+        oldest = (utc - PAST - BUCKET).isoformat()
+        for k in [k for k in self.past if k < oldest]:
+            del self.past[k]
+
+    def _past_curve(self, now: datetime) -> list:
+        """The last 24 hours by half hour, as the plan's curve: [start, reserve %, sun to spare kW, off-peak, how it
+        heated (« soleil », « soleil_partiel », « heures_creuses », « heures_pleines ») or None]."""
+        utc = now.astimezone(dt_util.UTC)
+        start = utc - timedelta(minutes=utc.minute % 30, seconds=utc.second, microseconds=utc.microsecond) - PAST
+        out = []
+        for k in range(48):
+            at = start + timedelta(minutes=30 * k)
+            parts = [self.past.get(at.isoformat()), self.past.get((at + BUCKET).isoformat())]
+            parts = [p for p in parts if p]
+            if not parts:
+                out.append([at.isoformat(), None, 0.0, 0, None])
+                continue
+            heat = sum(p[1] for p in parts)
+            sun = sum(p[2] for p in parts)
+            hours = sum(p[4] for p in parts) or 1.0
+            offpeak = parts[-1][5]
+            source = None if heat < 0.05 else "soleil" if sun >= heat / 2 else "soleil_partiel" if sun >= heat / 5 else \
+                "heures_creuses" if offpeak else "heures_pleines"
+            out.append([at.isoformat(), parts[-1][0], round(sum(p[3] for p in parts) / hours, 2), offpeak, source])
+        return out
+
     def _follow_real(self, now: datetime, tz, heater_w: float | None, need: float, times, capacity: float,
                      probe: float | None) -> None:
         """Simulation: the household's own tank, from what the heater really takes. Full when it stops by itself: it was
@@ -329,13 +424,13 @@ class WaterHeater:
                 seen_full = now - self._real_idle_since >= timedelta(minutes=5)
             else:
                 self._real_idle_since = None
-        self.real.follow(now, tz, heater_w / 1000, need, times, capacity, seen_full)
+        self.real.follow(now, tz, heater_w / 1000, need, times, capacity, seen_full, probe is None)
         if seen_full:
             self._real_on_at = self._real_idle_since = None
         if probe is not None:
-            self.real.kwh = probe
             if probe >= capacity - 0.05:
-                self.real.full_at = now
+                self.real.cut(now, capacity)
+            self.real.kwh = probe
 
     def _learning(self, learned: wh.Learned) -> dict:
         """Apprentissage: what Hestia knows of the tank already, and whether Automatique can take over (the day's need
@@ -478,6 +573,7 @@ class WaterHeater:
                 curve.append([slot.start.isoformat(), round(max(0.0, plan.reserve[i]) / capacity * 100),
                               round(slot.sun_forecast_kw, 2), None if slot.price is None else round(slot.price, 4),
                               1 if slot.offpeak else 0, src if on else None])
+        followed = self.real if mode == wh.SIMULATION and self.real.kwh is not None else self.tank
         days = sorted(self.ledger)[-7:]
         bilan = [{"jour": d, **{k: round(v, 3) if isinstance(v, float) else v for k, v in self.ledger[d].items()}} for d in days]
         missing = []
@@ -505,6 +601,11 @@ class WaterHeater:
             "plan": runs[:8], "kwh_prevus": round(plan.kwh, 2) if plan else None, "cout_prevu": round(plan.euros, 2) if plan else None,
             "manque_a": plan.short_at.isoformat() if plan and plan.short_at else None,
             "courbe": curve, "soleil_prevu": self.forecast_from, "plein_le": self.tank.full_at.isoformat() if self.tank.full_at else None,
+            # 1.0.3b1: the last 24 hours (same shape as `courbe`, less the price), the cuts seen, the sun now.
+            # In Simulation the cuts are the household's own tank's (the plan's tank never really heats).
+            "passe": self._past_curve(now), "pleins": list(followed.fulls),
+            "plein_reel_le": followed.full_at.isoformat() if followed.full_at else None,
+            "soleil_maintenant": self._sun_on, "besoin_coupures_kwh": followed.need_from_cuts(),
             "heures": wh.parse_hours(self.settings.get("heures")),
             "plages": [[start, (start + length) % 1440] for start, length in wh.parse_ranges(self.settings.get("heures"))], "reserve_min": float(self.settings.get("reserve_min") or 0.3),
             "bilan": bilan, "appris": learned.as_dict(), "manque": missing,

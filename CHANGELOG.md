@@ -1,3 +1,19 @@
+## 1.0.3b1 — Une chauffe complète par jour
+
+### Nouveautés
+
+- **Le chauffe-eau est chauffé jusqu’au plein au moins une fois par jour.** Sans sonde, le pourcentage n’est qu’une estimation ; le seul repère sûr, c’est le thermostat qui coupe. Chaque nuit sans plein depuis 24 heures, la chauffe des heures creuses va jusqu’à la coupure, quel que soit le pourcentage affiché, et finit avant la première plage du matin. Sur un contrat Base, dans les heures qui précèdent le matin.
+- **Le soleil d’abord, mais seulement le soleil mesuré.** Hestia démarre quand le soleil en trop dépasse 60 % de la puissance du chauffe-eau pendant 10 minutes, et s’arrête s’il reste sous ce seuil 15 minutes. Un plein au soleil compte comme la chauffe du jour. Ces trois chiffres se règlent dans la page Chauffe-eau, partie « Le soleil ».
+- **Le dessin de la carte montre aussi ce qui s’est passé** : les 24 dernières heures à gauche (la réserve, les vraies chauffes et leur couleur, le soleil mesuré, les coupures du thermostat), « maintenant » au milieu, le plan des 24 prochaines heures à droite.
+- La carte dit depuis quand le ballon est plein (« Plein il y a 4 h 25 »).
+
+### Corrections
+
+- **Plus de matin sans eau chaude parce que l’estimation disait 50 %.** Le besoin de la maison se lit maintenant aussi entre deux coupures du thermostat. Avant, il pouvait être appris deux fois trop bas, et le ballon se vidait sans que le plan le voie.
+- Le plan ne compte plus sur le soleil prévu : un soleil annoncé qui ne venait pas laissait la nuit sans chauffe.
+- L’estimation ne dit plus « plein » avant la vraie coupure du thermostat. Elle disait 100 % une minute trop tôt, Hestia arrêtait, et le plein n’était jamais vu.
+- Le 1er du mois, la consommation de gaz par jour s’affiche de nouveau (moyenne de la semaine passée).
+
 ## 1.0.2b3 — Ma maison, une fiche pour toutes les briques
 
 ### Nouveautés

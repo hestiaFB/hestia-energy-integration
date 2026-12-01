@@ -32,7 +32,7 @@ type Heater={mode:string;simulation:boolean;chauffer:boolean;raison:string;phras
  reserve:number|null;reserve_reelle?:number|null;sonde?:boolean;force_jusqu_a?:string|null;apprentissage?:{jours:number;sur:number;plein_vu:boolean;puissance:boolean;pret:boolean;phrase:string}|null;capacite_kwh:number;puissance_kw:number;besoin_kwh:number;plan:HeaterRun[];kwh_prevus:number|null;cout_prevu:number|null;
  soleil_prevu:string|null;plein_le:string|null;bilan:{jour:string;reel_kwh:number;reel_eur:number;hestia_kwh:number;hestia_eur:number;hc_eur:number;prix_inconnu:boolean;force_kwh?:number;force_eur?:number}[];
  appris:{days?:number}|null;manque:string[];prise:string|null;prise_etat:string|null;suit:boolean|null};
-type HeaterSettings={mode?:string;appareil?:string|null;prise?:string|null;sonde?:string|null;litres?:number|null;puissance_w?:number|null;heures?:string[];reserve_min?:number;demarrages?:number;consigne?:number};
+type HeaterSettings={mode?:string;appareil?:string|null;prise?:string|null;sonde?:string|null;litres?:number|null;puissance_w?:number|null;heures?:string[];reserve_min?:number;demarrages?:number;consigne?:number;soleil_part?:number;soleil_attente_min?:number;soleil_arret_min?:number};
 type Found<V>={valeur:V|null;source:string|null};
 /** The gas of the Energy page, counted like the electricity (1.0.1b7, engine/gas.py): never what it is used for. */
 type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;euros:number|null;gaz_euros:number|null;abonnement_euros:number|null;fin_de_mois:number|null};
@@ -42,7 +42,7 @@ type Settings={reglages:Record<string,unknown>;trouve:{option:Found<string>;offp
  margin:Found<number>;sac_kg:number|null;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
 
 const REPO='https://github.com/hestiaFB/hestia-energy-integration';
-const VERSION='1.0.2b3';
+const VERSION='1.0.3b1';
 const BLUEPRINT='https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url='+encodeURIComponent(REPO+'/blob/main/blueprints/automation/hestia_energy/piloter_chauffe_eau.yaml');
 const HEATER_MODES:[string,string,string][]=[['simulation','Simulation','Hestia montre ce qu’il ferait. Votre automatisation ne touche pas au chauffe-eau.'],
  ['apprentissage','Apprentissage','Chauffe en heures creuses, comme avant, le temps que Hestia apprenne le ballon (une semaine, et un plein vu). Il dit quand passer en Automatique.'],
@@ -440,6 +440,15 @@ export class HestiaEnergySetup extends LitElement {
      value:html`<select aria-label="Garder au moins" @change=${(e:Event)=>this.setHeater('reserve_min',Number((e.target as HTMLSelectElement).value)/100)}>${[10,20,30,40,50,60].map(v=>html`<option value=${v} ?selected=${Math.round((s.reserve_min??0.3)*100)===v}>${v} %</option>`)}</select>`}),
     listRow({label:'Démarrages par jour, au plus',control:true,sub:'Pour ménager la résistance et le relais de la prise.',
      value:html`<select aria-label="Démarrages par jour" @change=${(e:Event)=>this.setHeater('demarrages',Number((e.target as HTMLSelectElement).value))}>${[1,2,3,4,5,6,8].map(v=>html`<option value=${v} ?selected=${(s.demarrages??4)===v}>${v}</option>`)}</select>`}),
+   ],{help:'Une chauffe complète par jour au moins, jusqu’à la coupure du thermostat : au soleil s’il y en a assez, sinon au moment le moins cher du contrat, fini avant la première plage du matin.'})}
+   ${listSection('Le soleil',[
+    // 1.0.3b1: the sun as measured, never as forecast.
+    listRow({label:'Démarrer au soleil dès',control:true,sub:'Le soleil en trop, mesuré, en part de la puissance du chauffe-eau.',
+     value:html`<select aria-label="Démarrer au soleil dès" @change=${(e:Event)=>this.setHeater('soleil_part',Number((e.target as HTMLSelectElement).value)/100)}>${[40,50,60,70,80,90,100].map(v=>html`<option value=${v} ?selected=${Math.round((s.soleil_part??0.6)*100)===v}>${v} %</option>`)}</select>`}),
+    listRow({label:'Pendant',control:true,sub:'Le temps que le soleil tienne avant de démarrer.',
+     value:html`<select aria-label="Pendant" @change=${(e:Event)=>this.setHeater('soleil_attente_min',Number((e.target as HTMLSelectElement).value))}>${[0,5,10,15,20,30].map(v=>html`<option value=${v} ?selected=${(s.soleil_attente_min??10)===v}>${v} min</option>`)}</select>`}),
+    listRow({label:'Arrêter après',control:true,sub:'Le temps passé sous ce seuil (un nuage) avant d’arrêter. La nuit finit alors le travail.',
+     value:html`<select aria-label="Arrêter après" @change=${(e:Event)=>this.setHeater('soleil_arret_min',Number((e.target as HTMLSelectElement).value))}>${[5,10,15,20,30,45].map(v=>html`<option value=${v} ?selected=${(s.soleil_arret_min??15)===v}>${v} min</option>`)}</select>`}),
    ])}
    ${listSection('L’automatisation',[listRow({label:'Importer le blueprint',sub:'« Piloter le chauffe-eau avec Hestia Énergie » : il allume et éteint la prise comme le dit Hestia, et ne fait rien en Simulation. En option, il revient aux heures creuses si Hestia ne répond plus.',
      value:html`<a class="ext-act" href=${BLUEPRINT} target="_blank" rel="noreferrer">Importer</a>`})])}

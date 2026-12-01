@@ -20,23 +20,30 @@ Toutes les 5 minutes, Hestia refait le plan des 36 prochaines heures, quart d’
 
 Ces plages se règlent dans la page Chauffe-eau, sous « Quand on tire l’eau chaude » : par exemple le matin de 6 h à 9 h pour les douches, le soir de 19 h à 23 h. Le ballon doit être assez chaud dès le début de chacune : à l’heure du début, la réserve garde son minimum **plus** l’eau de la plage, chauffée avant. Si le minimum tient déjà, ce complément ne se paie jamais en heures pleines : seulement au prix le plus bas du contrat ou au soleil (depuis la 1.0.1b5). L’eau du jour est partagée à parts égales entre les plages et tirée régulièrement tout au long de chacune. Un quart du besoin compte comme les pertes du ballon, réparties sur toute la journée. Une heure seule (réglée avant la 1.0.1b3) compte comme une plage d’une heure.
 
-Pour chaque quart d’heure, elle connaît :
+### Une chauffe complète par jour (depuis la 1.0.3b1)
+
+Sans sonde, le pourcentage n’est qu’une estimation. Le seul repère sûr : **le thermostat coupe, le ballon est plein**. Hestia s’assure donc d’un plein au moins une fois par jour, au moment le moins cher. Dans l’ordre :
+
+1. **Le soleil, s’il y a des panneaux.** Seulement le soleil **mesuré**, jamais la prévision. Hestia démarre quand le soleil en trop dépasse 60 % de la puissance du chauffe-eau pendant 10 minutes, continue tant que le kWh coûte moins cher que la nuit, et s’arrête si le soleil reste sous ce seuil pendant 15 minutes (un nuage plus court ne l’arrête pas). Un plein au soleil compte comme la chauffe du jour.
+2. **Sinon, le moment le moins cher du contrat.** Heures pleines et creuses : les heures creuses. Tempo : les heures creuses bleues ou blanches, jamais un jour rouge si l’eau tient. Base : les 6 heures avant la première plage du matin. Toujours fini avant la première plage du matin, et chauffé le plus tard possible dans ce créneau (l’eau attend moins).
+3. **Le filet : pas de plein depuis 24 heures.** La chauffe des heures creuses va **jusqu’à la coupure du thermostat**, quel que soit le pourcentage estimé. Une chauffe au soleil arrêtée par les nuages ne compte pas. « Chauffe du jour en heures creuses, jusqu’à la coupure du thermostat (au plus tard 6 h). »
+4. **L’eau chaude d’abord.** Si l’estimation passe sous le minimum (30 % par défaut) avant le prochain moment bon marché, il chauffe tout de suite, même au prix fort. Le pourcentage se recale au plein suivant.
+
+Les trois réglages du soleil (60 %, 10 minutes, 15 minutes) se changent dans la page Chauffe-eau, partie « Le soleil ».
+
+Pour chaque quart d’heure, Hestia connaît aussi :
 
 - **le prix** : heures pleines, heures creuses, base, la couleur Tempo du jour ;
-- **le soleil prévu** : la prévision de la page Énergie (Forecast.Solar, Solcast…), sinon les nuages annoncés par Hestia Météo et ce que vos panneaux produisent par beau temps, sinon le soleil habituel de ces derniers jours ;
-- **le reste de la maison** : ce qu’elle consomme d’habitude à cette heure, appris sur 4 semaines, pour ne garder au chauffe-eau que le soleil en trop ;
+- **le soleil prévu**, seulement pour le dessin de la carte : la prévision de la page Énergie (Forecast.Solar, Solcast…), sinon les nuages annoncés par Hestia Météo, sinon le soleil habituel. Le plan ne compte jamais dessus : le 28 novembre et le 1er décembre 2026, un soleil prévu qui n’est pas venu a laissé un ballon presque vide ;
+- **le reste de la maison** : ce qu’elle consomme d’habitude à cette heure, pour ne garder au chauffe-eau que le soleil en trop ;
 - **le disjoncteur** : jamais de chauffe qui ferait dépasser la puissance souscrite, marge comprise.
 
 Quelques exemples :
 
-- **Le soir, demain s’annonce beau** : juste assez en heures creuses cette nuit, le reste au soleil demain. « Du soleil est prévu : d’abord juste assez en heures creuses (de 23 h à 0 h 30), puis le soleil fera le reste (demain de 12 h à 13 h 45). »
-- **Le soir, demain s’annonce gris** : le ballon est rempli cette nuit, en heures creuses.
-- **Pas de panneaux** : tout en heures creuses, à l’heure où la maison tire le moins.
-- **Du soleil en trop, le ballon pas plein** : le ballon le garde tant qu’il coûte moins cher que la chauffe de nuit qu’il évite. Le soleil gardé coûte la revente perdue ; il est pris s’il reste sous le prix des heures creuses, moins 10 % pour les pertes du ballon (depuis la 1.0.1b6). Avec une revente à 0,13 € et des heures creuses à 0,16 €, il remplit le ballon ; avec une revente à 0,15 €, il ne chauffe au soleil que l’eau utile, et revend le reste.
-- **Les nuages arrivent** : la chauffe au soleil s’arrête si le soleil mesuré tombe bien sous la prévision. Le plan est refait avec moins de soleil, et l’eau manquante est rattrapée en heures creuses. « Les nuages sont arrivés : la chauffe au soleil s’arrête. »
+- **Pas de panneaux** : chaque nuit sans plein, une chauffe en heures creuses jusqu’à la coupure.
+- **Une belle journée** : le soleil mesuré remplit le ballon vers midi, la nuit suivante ne chauffe que si l’eau manque.
+- **Les nuages arrivent** : après 15 minutes sous le seuil, la chauffe au soleil s’arrête ; la nuit finit le travail. « Les nuages sont arrivés : la chauffe au soleil s’arrête. »
 - **Il ne reste presque plus d’eau chaude avant la douche** : l’eau chaude passe d’abord, même en heures pleines. « Chauffe maintenant en heures pleines… »
-
-La veille, Hestia ne compte que sur 70 % du soleil prévu (90 % dans les 3 prochaines heures) : une prévision trop belle ne laisse pas la maison sans eau chaude.
 
 Les autres règles :
 
@@ -49,6 +56,8 @@ Les autres règles :
 ## La réserve
 
 Hestia estime l’eau chaude qui reste, en kWh et en pourcentage : la chauffe la remplit, les douches et les pertes la vident. Le besoin de chaque jour (semaine et week-end) s’apprend sur les 4 dernières semaines de mesures du chauffe-eau : c’est une journée **chargée**, celle que 8 jours sur 10 ne dépassent pas (une journée moyenne laissait le ballon vide un soir sur deux).
+
+Depuis la 1.0.3b1, le besoin se lit aussi **entre deux coupures du thermostat** : ce qui a été chauffé pour revenir au plein, c’est ce que la maison a tiré entre les deux. Hestia garde le plus grand des deux besoins. Et tant qu’elle lit le chauffe-eau sur sa prise, l’estimation ne dit jamais « plein » avant la coupure (elle s’arrête à 97 %) : le 29 novembre, l’estimation disait 100 % une minute avant la vraie coupure, Hestia avait arrêté, et la coupure n’avait jamais été vue.
 
 Sans sonde, c’est une **estimation** : Hestia ne voit pas l’eau tirée, seulement ce que le chauffe-eau consomme pour la réchauffer. Le minimum à garder (30 % par défaut) est une marge sur cette estimation.
 
@@ -99,7 +108,7 @@ Ces entités n’existent que si Hestia a trouvé un chauffe-eau (ou sa prise et
 
 ## La carte
 
-Le format **Chauffe-eau** de la carte Hestia Énergie montre la réserve, la phrase du moment, le plan des prochaines heures dessiné à l’échelle (la réserve, le soleil prévu, les chauffes par couleur, les heures d’eau chaude), les prochaines chauffes et le bilan des derniers jours.
+Le format **Chauffe-eau** de la carte Hestia Énergie montre la réserve, « Plein il y a… » (la dernière coupure du thermostat), la phrase du moment, puis le dessin sur 48 heures (depuis la 1.0.3b1) : à gauche les 24 dernières heures telles qu’elles se sont passées (la réserve, les chauffes par couleur, le soleil en trop mesuré, les coupures du thermostat), « maintenant » au milieu, à droite les 24 prochaines heures du plan (la réserve en pointillés, les chauffes prévues plus claires, le soleil prévu). Puis les prochaines chauffes et le bilan des derniers jours.
 
 ```yaml
 type: custom:hestia-energy-card

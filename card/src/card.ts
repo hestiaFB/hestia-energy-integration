@@ -58,7 +58,8 @@ type HeatCost={aujourdhui:HeatDay;hier:HeatDay|null;mois:Omit<HeatDay,'jour'|'pr
 type Run={debut:string;fin:string;source:string;kwh:number;euros:number};
 type Heater={mode:string;simulation:boolean;chauffer:boolean;raison:string;phrase:string;jusqu_a:string|null;prochaine_chauffe:string|null;
  reserve:number|null;reserve_kwh:number|null;reserve_reelle?:number|null;reserve_reelle_kwh?:number|null;sonde?:boolean;force_jusqu_a?:string|null;capacite_kwh:number;puissance_kw:number;besoin_kwh:number;plan:Run[];kwh_prevus:number|null;cout_prevu:number|null;
- manque_a:string|null;courbe:[string,number,number,number|null,number,string|null][];soleil_prevu:string|null;plein_le:string|null;heures:number[];plages?:[number,number][];reserve_min:number;
+ manque_a:string|null;courbe:[string,number,number,number|null,number,string|null][];soleil_prevu:string|null;plein_le:string|null;
+ passe?:[string,number|null,number,number,string|null][];pleins?:string[];plein_reel_le?:string|null;soleil_maintenant?:boolean;besoin_coupures_kwh?:number|null;heures:number[];plages?:[number,number][];reserve_min:number;
  bilan:{jour:string;reel_kwh:number;reel_eur:number;hestia_kwh:number;hestia_eur:number;hc_eur:number;prix_inconnu:boolean;force_kwh?:number;force_eur?:number}[];
  manque:string[];prise:string|null;prise_etat:string|null;suit:boolean|null};
 /** « Votre contrat, bien utilisé » (engine/habits.py): the last 12 months. */
@@ -855,12 +856,16 @@ class HestiaEnergyCard extends LitElement {
   try{await this._hass?.callWS({type:'hestia_energy/chauffe_eau_force',arret:stop});}catch(e){console.warn('Hestia Énergie : marche forcée refusée',e);}
  }
  private _heater(v:View,over:boolean){
-  const w=v.chauffe_eau,head={ic:'heater',c:'--nw-water',subject:'Chauffe-eau',period:'les prochaines heures',over};
+  const w=v.chauffe_eau,head={ic:'heater',c:'--nw-water',subject:'Chauffe-eau',period:'hier, aujourd’hui, demain',over};
   if(!w)return this._ans({...head,msg:'Pas de chauffe-eau dans la page Énergie',why:'Ajoutez sa prise mesurée dans la page Énergie de Home Assistant (consommation individuelle) : Hestia préparera son plan de chauffe.'});
-  const pill:[string,string]=w.simulation?['Simulation : rien n’est commandé','--nw-watch']:w.chauffer?['Chauffe','--nw-act']:w.raison==='plein'?['Plein','--nw-benefit']:['En attente','--nw-cold'];
+  // The only sure mark without a probe (1.0.3b1): the thermostat's last cut, the tank full then.
+  const fullAt=(w.simulation&&w.reserve_reelle!=null?w.plein_reel_le:w.plein_le)??null,fullAgo=fullAt?(Date.now()-new Date(fullAt).getTime())/3600000:null;
+  const pill:[string,string]=w.simulation?['Simulation : rien n’est commandé','--nw-watch']:w.chauffer?['Chauffe','--nw-act']:w.raison==='plein'?['Plein','--nw-benefit']
+   :fullAgo!=null&&fullAgo<24?['Chauffe du jour faite','--nw-benefit']:['En attente','--nw-cold'];
   const runs=w.plan.slice(0,5);
   const sun=w.soleil_prevu==='prevision'?'la prévision solaire de la page Énergie':w.soleil_prevu==='nuages'?'les nuages prévus par Hestia Météo':w.soleil_prevu==='habitude'?'la production habituelle des panneaux':null;
-  const plan=this._enc('Le plan des prochaines heures',sun?html`Refait toutes les 5 minutes, avec ${sun} et vos prix.`:'Refait toutes les 5 minutes, avec vos prix.',heaterChart(w),{wide:true,
+  void sun;
+  const plan=this._enc('Ce qui s’est passé, ce qui est prévu',html`À gauche les 24 dernières heures, à droite les 24 prochaines. Une chauffe complète par jour, jusqu’à la coupure du thermostat : au soleil s’il y en a assez, sinon au moment le moins cher.`,heaterChart(w),{wide:true,
    foot:w.kwh_prevus!=null?html`Prévu d'ici demain soir : <b>${kwh(w.kwh_prevus)} kWh</b>${w.cout_prevu!=null?html`, soit <b>${eur(w.cout_prevu)} €</b>`:''}.`:nothing});
   // One heating per row, never cut: when and how on the left, the price and the energy on the right.
   const next=runs.length?this._enc('Les prochaines chauffes',nothing,html`<div class="whn">${runs.map(r=>html`<div class="r">
@@ -889,7 +894,8 @@ class HestiaEnergyCard extends LitElement {
   // Simulation: the household's own tank first (followed from what the heater really takes), the plan's after.
   const own=w.simulation&&w.reserve_reelle!=null,shown=own?w.reserve_reelle!:w.reserve,shownKwh=own?w.reserve_reelle_kwh:w.reserve_kwh;
   const est=w.sonde?'':', estimée';
-  return html`${this._ans({...head,pill,val:shown!=null?String(shown):'—',unit:'%',cap:`d'eau chaude ${own?'dans votre ballon':'en réserve'}${est}${shownKwh!=null?`, ${kwh(shownKwh)} kWh sur ${kwh(w.capacite_kwh)}`:''}`,
+  const fullW=fullAgo==null?'':fullAgo<1?`. Plein il y a ${Math.max(1,Math.round(fullAgo*60))} min`:`. Plein il y a ${ago(fullAgo)}`;
+  return html`${this._ans({...head,pill,val:shown!=null?String(shown):'—',unit:'%',cap:`d'eau chaude ${own?'dans votre ballon':'en réserve'}${est}${shownKwh!=null?`, ${kwh(shownKwh)} kWh sur ${kwh(w.capacite_kwh)}`:''}${fullW}`,
    why:own?html`${w.phrase} <span class="ans-n">Le plan part du ballon qu’aurait Hestia en le pilotant : ${w.reserve??'—'} %.</span>`:w.phrase})}
    <div class="encs">${plan}${next}${review}${settings}</div>`;
  }
@@ -963,46 +969,72 @@ function runsOf<T>(pts:T[],key:(p:T)=>string|null):[number,number,string][]{
  return out;
 }
 
-/** The plan of the next hours, drawn to scale: the reserve (line), the reserve kept at least (dashed), the sun to spare
-    forecast (area), the heatings (blocks by source), the hot-water ranges (bands), the price of each half hour (strip).
-    The shapes stretch with the card; every word is HTML at a fixed size, so it reads the same at any width. */
+/** « 4 h 25 », « 2 jours »: how long ago the tank was full. */
+function ago(h:number){
+ if(h>=48)return `${Math.floor(h/24)} jours`;
+ const H=Math.floor(h),M=Math.round((h-H)*60);
+ return M===60?`${H+1} h`:M?`${H} h ${String(M).padStart(2,'0')}`:`${H} h`;
+}
+
+/** 1.0.3b1: the last 24 hours on the left, « maintenant » in the middle, the next 24 hours on the right, drawn to scale.
+    The past as it happened (the reserve, the heatings by source, the sun to spare measured, the cuts of the thermostat),
+    the future as planned (the reserve dashed, the heatings lighter, the sun forecast). The shapes stretch with the card;
+    every word is HTML at a fixed size, so it reads the same at any width. */
+type Pt={t:string;r:number|null;sun:number;off:number;src:string|null;past:boolean};
 function heaterChart(w:Heater){
- const pts=w.courbe,n=pts.length;if(n<2)return nothing;
+ const before:Pt[]=(w.passe??[]).map(p=>({t:p[0],r:p[1],sun:p[2],off:p[3],src:p[4],past:true}));
+ const after:Pt[]=w.courbe.slice(0,48).map(p=>({t:p[0],r:p[1],sun:p[2],off:p[4],src:p[5],past:false}));
+ const pts=[...before,...after],n=pts.length,now=before.length;if(after.length<2)return nothing;
  const pc=(i:number)=>`${i/n*100}%`,Y=(p:number)=>100-Math.max(0,Math.min(100,p));
- const sunMax=Math.max(3,...pts.map(p=>p[2])),sunny=pts.some(p=>p[2]>0.05);
- let area=`M0,100`;pts.forEach((p,i)=>{area+=` L${i+.5},${100-p[2]/sunMax*80}`;});area+=` L${n},100 Z`;
- let line='';pts.forEach((p,i)=>{line+=`${i?' L':'M'}${i+.5},${Y(p[1])}`;});
- const mins=(p:typeof pts[number])=>{const d=new Date(p[0]);return d.getHours()*60+d.getMinutes();};
+ const sunMax=Math.max(3,...pts.map(p=>p.sun)),sunPast=before.some(p=>p.sun>0.05),sunNext=after.some(p=>p.sun>0.05);
+ const area=(a:number,b:number)=>{let d=`M${a},100`;for(let i=a;i<b;i++)d+=` L${i+.5},${100-pts[i].sun/sunMax*80}`;return d+` L${b},100 Z`;};
+ // The reserve: one line where it is known, broken where it is not (Hestia was not running then).
+ const line=(a:number,b:number)=>{let d='',up=false;for(let i=a;i<b;i++){const r=pts[i].r;if(r==null){up=false;continue;}d+=`${up?' L':' M'}${i+.5},${Y(r)}`;up=true;}return d.trim();};
+ const resPast=now?line(0,now+1):'',resNext=line(now,n);
+ const mins=(p:Pt)=>{const d=new Date(p.t);return d.getHours()*60+d.getMinutes();};
  const plages=w.plages??[],inRange=(m:number)=>plages.some(([a,b])=>(m-a+1440)%1440<(b-a+1440)%1440);
- const bands=runsOf(pts,p=>inRange(mins(p))?'x':null),heats=runsOf(pts,p=>p[5]),prices=runsOf(pts,p=>p[4]?'hc':'hp');
- // Hour marks every 6 hours, away from « maintenant » and from the right edge.
- const ticks=pts.map((p,i)=>[i,mins(p)] as const).filter(([i,m])=>m%360===0&&i>=Math.max(4,n*.17)&&i<=n-3);
- const used=new Set(pts.map(p=>p[5]).filter(Boolean) as string[]);
+ const bands=runsOf(pts,p=>inRange(mins(p))?'x':null),prices=runsOf(pts,p=>p.off?'hc':'hp');
+ const heats=runsOf(pts,p=>p.src?`${p.past?'p':'f'}${p.src}`:null);
+ // The cuts of the thermostat seen in the last 24 hours, placed on their half hour.
+ const t0=pts.length?new Date(pts[0].t).getTime():0,step=1800000;
+ const cuts=(w.pleins??[]).map(x=>(new Date(x).getTime()-t0)/step).filter(i=>i>=0&&i<=now);
+ // Hour marks every 6 hours, away from « maintenant » and from the edges.
+ const ticks=pts.map((p,i)=>[i,mins(p)] as const).filter(([i,m])=>m%360===0&&i>=2&&i<=n-3&&Math.abs(i-now)>=10);
+ const used=new Set(pts.filter(p=>p.past).map(p=>p.src).filter(Boolean) as string[]);
+ const planned=after.some(p=>p.src);
  const minP=Math.round(w.reserve_min*100);
  const rangesW=plages.map(([a,b])=>`${hm(a)} – ${hm(b)}`).join(', ');
- return html`<div class="whc" role="img" aria-label="Le plan des prochaines heures : réserve d'eau chaude, soleil prévu et chauffes">
+ return html`<div class="whc" role="img" aria-label="Le chauffe-eau sur 48 heures : les 24 dernières heures, puis le plan des 24 prochaines">
    <div class="ya"><span class="t" style="top:0">100 %</span><span style="top:50%">50 %</span><span class="b" style="top:100%">0 %</span></div>
    <div class="plot">
     <svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">
+     ${now?svg`<rect x="0" y="0" width=${now} height="100" class="pst"></rect>`:nothing}
      ${bands.map(([a,b])=>svg`<rect x=${a} y="0" width=${b-a} height="100" class="hwr"></rect>`)}
      ${[0,50,100].map(p=>svg`<line x1="0" x2=${n} y1=${Y(p)} y2=${Y(p)} class="gl"></line>`)}
-     ${sunny?svg`<path d=${area} class="sun"></path>`:nothing}
-     ${heats.map(([a,b,k])=>svg`<rect x=${a+.08} y="86" width=${b-a-.16} height="14" style="fill:var(${SOURCE_C[k]??'--nw-home'})"></rect>`)}
+     ${sunPast?svg`<path d=${area(0,now)} class="sun"></path>`:nothing}
+     ${sunNext?svg`<path d=${area(now,n)} class="sun fut"></path>`:nothing}
+     ${heats.map(([a,b,k])=>svg`<rect x=${a+.08} y="86" width=${b-a-.16} height="14" class=${k[0]==='f'?'fut':''} style="fill:var(${SOURCE_C[k.slice(1)]??'--nw-home'});stroke:var(${SOURCE_C[k.slice(1)]??'--nw-home'})"></rect>`)}
      <line x1="0" x2=${n} y1=${Y(minP)} y2=${Y(minP)} class="min"></line>
-     <path d=${line} class="res"></path>
+     ${resPast?svg`<path d=${resPast} class="res"></path>`:nothing}
+     ${resNext?svg`<path d=${resNext} class="res fut"></path>`:nothing}
+     ${cuts.map(i=>svg`<line x1=${i} x2=${i} y1="0" y2="100" class="cut"></line>`)}
+     ${now?svg`<line x1=${now} x2=${now} y1="0" y2="100" class="now"></line>`:nothing}
     </svg>
+    ${cuts.map(i=>html`<span class="cutl" style="left:${pc(i)}">plein</span>`)}
    </div>
    <div class="yl">prix</div>
    <div class="pb">${prices.map(([a,b,k])=>html`<i class=${k} style="left:${pc(a)};width:${pc(b-a)}"></i>`)}</div>
    <div></div>
-   <div class="tk"><span class="l">maintenant</span>${ticks.map(([i,m])=>html`<span style="left:${pc(i)}">${m===0?'minuit':hour(m/60)}</span>`)}</div>
+   <div class="tk">${ticks.map(([i,m])=>html`<span style="left:${pc(i)}">${m===0?'minuit':hour(m/60)}</span>`)}<span class="nw" style="left:${pc(now)}">maintenant</span></div>
   </div>
   <div class="nw-legend whl">
-   <span><i class="ln" style="--c:var(--nw-water)"></i>eau chaude en réserve</span>
+   <span><i class="ln" style="--c:var(--nw-water)"></i>eau chaude en réserve${now?' (pointillés : prévue)':''}</span>
+   ${cuts.length?html`<span><i class="ct"></i>plein : le thermostat a coupé</span>`:nothing}
    <span><i class="dsh"></i>jamais sous ${minP} %</span>
    ${plages.length?html`<span><i style="--c:color-mix(in oklab, var(--nw-water) 16%, transparent)"></i>quand vous tirez l'eau chaude (${rangesW})</span>`:nothing}
-   ${sunny?html`<span><i style="--c:color-mix(in oklab, var(--nw-sun) 45%, transparent)"></i>soleil en trop prévu</span>`:nothing}
-   ${['soleil','soleil_partiel','heures_creuses','heures_pleines','base'].filter(k=>used.has(k)).map(k=>html`<span><i style="--c:var(${SOURCE_C[k]})"></i>chauffe ${SOURCE_W[k]}</span>`)}
+   ${sunPast||sunNext?html`<span><i style="--c:color-mix(in oklab, var(--nw-sun) 45%, transparent)"></i>soleil en trop${sunPast&&sunNext?' (mesuré, puis prévu)':sunPast?', mesuré':', prévu'}</span>`:nothing}
+   ${['soleil','soleil_partiel','heures_creuses','heures_pleines','base'].filter(k=>used.has(k)).map(k=>html`<span><i style="--c:var(${SOURCE_C[k]})"></i>chauffé ${SOURCE_W[k]}</span>`)}
+   ${planned?html`<span><i class="pl"></i>chauffe prévue</span>`:nothing}
    <span>prix :</span><span><i style="--c:color-mix(in oklab, var(--nw-cold) 60%, transparent)"></i>heures creuses</span><span><i style="--c:color-mix(in oklab, var(--nw-peak) 45%, transparent)"></i>heures pleines</span>
   </div>`;
 }
