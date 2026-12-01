@@ -310,5 +310,58 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.commands, [])
 
 
+    async def test_the_sun_measured_waits_then_holds_then_stops(self):
+        """1.0.3b1: on at 60 % of the heater's power for 10 minutes, off once under it for 15 minutes."""
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique"}})
+        h = c.heater
+        t0 = datetime(2026, 11, 28, 12, 0, tzinfo=c.tz)
+        self.assertFalse(h._sun_measured(t0, "automatique", True, 1.8, 2.4, False))
+        self.assertFalse(h._sun_measured(t0 + timedelta(minutes=9), "automatique", True, 1.8, 2.4, False))
+        self.assertTrue(h._sun_measured(t0 + timedelta(minutes=10), "automatique", True, 1.7, 2.4, False))
+        self.assertTrue(h._sun_on)
+        # A cloud of 14 minutes: still on.
+        for m in range(11, 25):
+            h._sun_measured(t0 + timedelta(minutes=m), "automatique", True, 0.4, 2.4, False)
+        self.assertTrue(h._sun_on)
+        h._sun_measured(t0 + timedelta(minutes=25), "automatique", True, 2.0, 2.4, False)
+        for m in range(26, 41):
+            h._sun_measured(t0 + timedelta(minutes=m), "automatique", True, 0.4, 2.4, False)
+        self.assertTrue(h._sun_on)
+        h._sun_measured(t0 + timedelta(minutes=41), "automatique", True, 0.4, 2.4, False)
+        self.assertFalse(h._sun_on)
+        # Full, or no panels, or not driven: never.
+        h._sun_on = True
+        h._sun_measured(t0 + timedelta(minutes=50), "automatique", True, 2.4, 2.4, True)
+        self.assertFalse(h._sun_on)
+        h._sun_measured(t0 + timedelta(minutes=51), "heures_creuses", True, 2.4, 2.4, False)
+        self.assertFalse(h._sun_on)
+
+    async def test_the_last_24_hours_are_kept_for_the_card(self):
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique"}})
+        h = c.heater
+        h.past, h._past_at = {}, None
+        t0 = datetime(2026, 11, 28, 12, 0, tzinfo=c.tz)
+        h.tank.kwh = 5.0
+        for m in range(0, 31):
+            h._remember(t0 + timedelta(minutes=m), 2400.0, 2.4, 3.0, 10.0)
+        for m in range(31, 61):
+            h._remember(t0 + timedelta(minutes=m), 0.0, 2.4, 0.0, 10.0)
+        curve = h._past_curve(t0 + timedelta(minutes=61))
+        self.assertEqual(len(curve), 48)
+        sunny = [p for p in curve if p[4] == "soleil"]
+        self.assertEqual(len(sunny), 1)
+        self.assertEqual(sunny[0][1], 50)
+        self.assertGreater(sunny[0][2], 2.5)
+        self.assertIsNone(curve[0][1])
+        # Kept within a day.
+        h._remember(t0 + timedelta(days=2), 0.0, 2.4, 0.0, 10.0)
+        h._remember(t0 + timedelta(days=2, minutes=1), 0.0, 2.4, 0.0, 10.0)
+        self.assertLessEqual(len(h.past), 2)
+        c._update_live()
+        found = c.data["chauffe_eau"]
+        for key in ("passe", "pleins", "soleil_maintenant", "besoin_coupures_kwh", "plein_reel_le"):
+            self.assertIn(key, found)
+        self.assertEqual(len(found["passe"]), 48)
+
 if __name__ == "__main__":
     unittest.main()

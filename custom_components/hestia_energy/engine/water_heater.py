@@ -18,6 +18,15 @@ How it decides (docs/chauffe-eau.md, the proposal validated by Frank on 26 Nov. 
    spares (the cheapest grid price, less a margin for the tank's losses: 1.0.1b6).
 5. Hot water first: when nothing cheaper is left before the reserve runs short, the heater heats now, whatever the price.
 
+1.0.3b1 (Frank, 1 Dec. 2026: « plus d'eau chaude », the tank empty while the reserve read 50 %): without a probe the
+reserve is a guess, and the only sure mark is the cut of the tank's thermostat. So:
+6. One full heating a day: when no cut has been seen since the end of the previous cheap window (the off-peak hours,
+   else the hours before the first morning range), the next cheap window heats until the thermostat cuts.
+7. The sun is taken as it is measured, never as forecast: the coordinator starts a heating when the sun to spare
+   covers `soleil_part` of the heater's power for `soleil_attente_min` minutes, and stops it when it stays under for
+   `soleil_arret_min` minutes. A cut reached in the sun is the day's full heating. The forecast is only drawn.
+8. The day's need is also read between two cuts: what was heated from one full tank to the next is what was drawn.
+
 Plain Python: no Home Assistant here. The coordinator gives the slots (prices, sun, house), the reserve and the settings.
 """
 from __future__ import annotations
@@ -38,24 +47,21 @@ LEARN = "apprentissage"
 MODES = (SIMULATION, LEARN, AUTO, OFFPEAK, AWAY)
 # The settings of the water heater, with their defaults (a setting, never a constant, when it depends on the home).
 DEFAULTS = {"mode": SIMULATION, "appareil": None, "prise": None, "sonde": None, "litres": None, "puissance_w": None,
-            "heures": ["06:00-09:00", "19:00-23:00"], "reserve_min": 0.3, "demarrages": 4, "consigne": 60}
+            "heures": ["06:00-09:00", "19:00-23:00"], "reserve_min": 0.3, "demarrages": 4, "consigne": 60,
+            "soleil_part": 0.6, "soleil_attente_min": 10, "soleil_arret_min": 15}
 KWH_PER_LITRE_K = 4.186 / 3600     # heating one litre by one degree
 COLD_WATER = 15                    # °C of the water coming in
 LOSS_SHARE = 0.25                  # of the day's need, the tank's losses, spread over the whole day
 DRAW_HOURS = 1.0                   # a hot-water time given alone (« 07:00 ») draws over this long
 HYGIENE_DAYS = 7                   # a full heating at least once a week (the tank's thermostat cut reached)
+DAY = timedelta(hours=24)          # one full heating a day: no cut seen since the end of the previous cheap window
+MEASURED_CAP = 0.97                # a reserve followed from the heater's meter is full only when its thermostat cuts
+RATES_KEPT = 10                    # the needs read between two cuts, kept
 LEARN_DAYS = 28
-SUN_LOSSES = 0.1                   # the sun kept when the tank does not need it: under the cheapest grid price less 10 %
 BUSY = 0.8                         # the need learned is a busy day: 8 days in 10 draw no more (1.0.1b5; the median before)
 MIN_DAYS = 7
 MIN_ON_KW = 0.3                    # the heater heats above this
 BESIDE_EUR = 0.01                  # € a kWh worth paying to heat next to a heating already planned (one run, not two)
-
-
-def _prudence(lead: timedelta) -> float:
-    """How much of the forecast sun counts: all of it measured now, less the further away (Frank, 26 Nov. 2026)."""
-    hours = lead.total_seconds() / 3600
-    return 1.0 if hours < 0.25 else 0.9 if hours < 3 else 0.8 if hours < 12 else 0.7
 
 
 # --- what is learned (every hour, in a worker thread) -----------------------------------------------------------
@@ -267,25 +273,59 @@ class Tank:
     at: datetime | None = None
     full_at: datetime | None = None     # the last time it was seen full (hygiene: once a week)
     heated_since: datetime | None = None  # heating without a stop since then (the cut of its thermostat seen after)
+    heated_kwh: float = 0.0             # heated since the last cut seen (1.0.3b1)
+    rates: list = field(default_factory=list)   # kWh a day drawn between two cuts, the last ones (1.0.3b1)
+    fulls: list = field(default_factory=list)   # the cuts seen, the last ones (ISO times), for the card
 
     def follow(self, now: datetime, tz: tzinfo, heated_kw: float, need_kwh: float, times: list[int], capacity: float,
-               seen_full: bool = False) -> None:
+               seen_full: bool = False, measured: bool = False) -> None:
         """Moves the reserve on to `now`: plus what was heated, less what was drawn. `seen_full`: the heater stopped by
-        itself while allowed to heat, or its probe says so: full."""
+        itself while allowed to heat, or its probe says so: full. `measured`: the heating is read on the heater's meter
+        (1.0.3b1): the reserve is then full only when its thermostat cuts, never by the count alone (on 29 Nov. 2026 the
+        count said 100 % and Hestia stopped, a minute before the cut that would have said the tank was really full)."""
         if self.kwh is None or self.at is None:
             # Not known yet: a tank is usually full after its night, and the first heating seen corrects it.
             self.kwh, self.at = capacity * 0.9, now
         hours = max(0.0, min(2.0, (now - self.at).total_seconds() / 3600))
         drawn = draw_kw(now.astimezone(tz), need_kwh, times) * hours
-        self.kwh = max(0.0, min(capacity, self.kwh + heated_kw * hours - drawn))
+        before = self.kwh
+        self.kwh = max(0.0, min(capacity, before + heated_kw * hours - drawn))
+        if measured and heated_kw > 0 and self.kwh > capacity * MEASURED_CAP:
+            # Heated by the count alone: never full before the cut, only less what was drawn when it already was.
+            self.kwh = max(capacity * MEASURED_CAP, min(capacity, before - drawn))
+        self.heated_kwh += max(0.0, heated_kw) * hours
         self.at = now
-        if seen_full or self.kwh >= capacity - 1e-6:
+        if seen_full:
+            self.cut(now, capacity)
+        elif not measured and self.kwh >= capacity - 1e-6:
             self.kwh = capacity
             self.full_at = now
 
+    def cut(self, now: datetime, capacity: float) -> None:
+        """The thermostat cut (or the probe reads full): the tank is full. A new cut (the tank was not full just before):
+        what was heated since the previous one is what the household drew in between (1.0.3b1), as kWh a day, read over
+        12 to 96 hours. Still full minute after minute: the same cut, its time moved on."""
+        new = self.full_at is None or self.heated_kwh > 0.05
+        if new:
+            if self.full_at is not None:
+                hours = (now - self.full_at).total_seconds() / 3600
+                if 12 <= hours <= 96:
+                    self.rates = (self.rates + [round(self.heated_kwh / hours * 24, 2)])[-RATES_KEPT:]
+            self.fulls = (self.fulls + [now.isoformat()])[-RATES_KEPT:]
+            self.heated_kwh = 0.0
+        self.kwh = capacity
+        self.full_at = now
+
+    def need_from_cuts(self) -> float | None:
+        """The day's need read between two cuts: the largest of the few known, then a busy day of them."""
+        if not self.rates:
+            return None
+        return max(self.rates) if len(self.rates) < 3 else busy_day(self.rates)
+
     def as_dict(self) -> dict:
         return {"kwh": self.kwh, "a": self.at.isoformat() if self.at else None,
-                "plein_le": self.full_at.isoformat() if self.full_at else None}
+                "plein_le": self.full_at.isoformat() if self.full_at else None,
+                "chauffe_kwh": round(self.heated_kwh, 3), "besoins": self.rates, "pleins": self.fulls}
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "Tank":
@@ -297,7 +337,11 @@ class Tank:
             except (TypeError, ValueError):
                 return None
         kwh = data.get("kwh")
-        return cls(kwh if isinstance(kwh, (int, float)) else None, moment("a"), moment("plein_le"))
+        heated = data.get("chauffe_kwh")
+        rates = [r for r in data.get("besoins") or [] if isinstance(r, (int, float))][-RATES_KEPT:]
+        fulls = [f for f in data.get("pleins") or [] if isinstance(f, str)][-RATES_KEPT:]
+        return cls(kwh if isinstance(kwh, (int, float)) else None, moment("a"), moment("plein_le"), None,
+                   heated if isinstance(heated, (int, float)) else 0.0, rates, fulls)
 
 
 # --- the plan ---------------------------------------------------------------------------------------------------
@@ -310,7 +354,7 @@ class Slot:
     base_kw: float             # the rest of the home, kW
     draw_kwh: float            # what the household draws during the slot
     offpeak: bool = False
-    sun_forecast_kw: float = 0.0   # the sun to spare forecast, before prudence (for the card)
+    sun_forecast_kw: float = 0.0   # the sun to spare forecast (drawn on the card, never planned on)
     ready_kwh: float = 0.0         # a hot-water range starts at the end of this slot: its water, wanted ready then
 
 
@@ -323,6 +367,9 @@ class Settings:
     limit_kw: float | None = None   # the breaker less its margin
     max_starts: int = 4
     hygiene_due: bool = False
+    daily: bool = False                     # one full heating a day (1.0.3b1): Automatique and Simulation
+    last_full: datetime | None = None       # the last cut seen
+    sun_now: bool = False                   # the coordinator says: heat now in the sun measured (1.0.3b1)
 
 
 @dataclass
@@ -336,6 +383,7 @@ class Plan:
     short_at: datetime | None = None   # the reserve still runs short then: nothing could prevent it
     urgent: bool = False               # heating now is the only way to keep hot water (« eau chaude d'abord »)
     hygiene: bool = False
+    until_full: list[bool] = field(default_factory=list)   # the day's full heating, until the thermostat cuts (1.0.3b1)
 
     @property
     def kwh(self) -> float:
@@ -353,14 +401,17 @@ class Plan:
                 continue
             end = slot.start + SLOT
             last = out[-1] if out else None
+            full = bool(self.until_full and self.until_full[i])
             if last and last["_end"] == slot.start and last["source"] == self.source[i]:
                 last["_end"] = end
                 last["kwh"] += self.energy[i]
                 last["euros"] += self.cost[i]
+                last["plein"] = last["plein"] or full
             else:
-                out.append({"debut": slot.start, "_end": end, "source": self.source[i], "kwh": self.energy[i], "euros": self.cost[i]})
+                out.append({"debut": slot.start, "_end": end, "source": self.source[i], "kwh": self.energy[i],
+                            "euros": self.cost[i], "plein": full})
         return [{"debut": r["debut"].isoformat(), "fin": r["_end"].isoformat(), "source": r["source"],
-                 "kwh": round(r["kwh"], 2), "euros": round(r["euros"], 3)} for r in out]
+                 "kwh": round(r["kwh"], 2), "euros": round(r["euros"], 3), "plein": r["plein"]} for r in out]
 
 
 def _grid_price(slot: Slot, fallback: float) -> float:
@@ -411,18 +462,24 @@ def make_plan(slots: list[Slot], start_kwh: float, s: Settings, keep_on: bool = 
     if n == 0 or full <= 0:
         return Plan(slots, chosen, [], [], [], [])
 
-    # The sun to spare, while the tank is not full (« il en profite »): whatever is cheaper for the household, Frank
-    # (26 Nov. 2026). A kWh heated in the sun costs the resale lost, and spares a kWh bought later at the grid's
-    # cheapest price; it is taken as long as it stays under that price, less a margin for the tank's losses (water
-    # heated sooner waits longer). A third of that price before 1.0.1b6: a resale at 0,13 € was never kept.
     cheapest_grid = min((_grid_price(x, fallback) for x in slots), default=fallback)
-    for i in sorted(range(n), key=lambda k: unit[k]):
-        if unit[i] > cheapest_grid * (1 - SUN_LOSSES) or slots[i].sun_kw < MIN_ON_KW or not allowed[i]:
-            continue
-        chosen[i] = True
-    reserve, energy = _simulate(slots, start_kwh, s, chosen)
-    # Sun slots that heated nothing (the tank already full then) are let go.
-    chosen = [c and e > 0.01 for c, e in zip(chosen, energy)]
+    # The sun, as measured now (1.0.3b1): the coordinator decided, with its waits, that the sun to spare is worth it.
+    # Never a forecast: a forecast sun that did not come left the tank empty (Frank, 28 Nov. and 1 Dec. 2026).
+    # Kept only while its kWh costs no more than the cheapest of the grid (the sun sold is a kWh paid too).
+    if s.sun_now and allowed[0] and unit[0] <= cheapest_grid + 1e-6:
+        chosen[0] = True
+    # One full heating a day (1.0.3b1): no cut seen since the end of the previous cheap window, the next cheap window
+    # heats until the thermostat cuts, its latest quarter hours (the water waits less), long enough to heat the whole
+    # tank from its minimum: the estimate may be wrong, the cut ends it.
+    forced = [False] * n
+    window = daily_window(slots) if s.daily else None
+    if window is not None:
+        a, b = window
+        end = slots[b - 1].start + SLOT
+        if s.last_full is None or s.last_full < end - DAY:
+            need = math.ceil(max(full, s.capacity - s.min_kwh) / full) + 1
+            for j in sorted((j for j in range(a, b) if allowed[j]), key=lambda k: (round(unit[k], 4), -k))[:need]:
+                chosen[j] = forced[j] = True
 
     # The reserve kept above its minimum, and ready at the start of each hot-water range (its minimum plus the range's
     # water, never above what the tank holds): at each first moment it runs short, the cheapest quarter hour before it.
@@ -483,7 +540,7 @@ def make_plan(slots: list[Slot], start_kwh: float, s: Settings, keep_on: bool = 
     # A quarter hour that heats (nearly) nothing, the tank full by then, is no heating: only its losses topped up.
     for _ in range(3):
         _, energy = _simulate(slots, start_kwh, s, chosen)
-        idle = [i for i in range(n) if chosen[i] and energy[i] <= 0.15 * full]
+        idle = [i for i in range(n) if chosen[i] and not forced[i] and not (i == 0 and s.sun_now) and energy[i] <= 0.15 * full]
         if not idle:
             break
         for i in idle:
@@ -505,8 +562,28 @@ def make_plan(slots: list[Slot], start_kwh: float, s: Settings, keep_on: bool = 
         short_at = slots[low].start if low is not None and reserve[low] < 0 else None
     # The plan only takes the peak price when nothing cheaper is left before the reserve runs short: hot water first.
     # A quarter hour only kept on is not hot water first (1.0.1b6).
-    urgent = bool(chosen and chosen[0] and sources[0] == "heures_pleines" and not kept)
-    return Plan(slots, chosen, reserve, energy, sources, costs, short_at, urgent, hygiene)
+    urgent = bool(chosen and chosen[0] and sources[0] == "heures_pleines" and not kept and not forced[0] and not s.sun_now)
+    return Plan(slots, chosen, reserve, energy, sources, costs, short_at, urgent, hygiene, [c and f for c, f in zip(chosen, forced)])
+
+
+def daily_window(slots: list[Slot]) -> tuple[int, int] | None:
+    """The next cheap window, as slot indices [a, b): the off-peak hours (the ones going on now, else the next), ended at
+    the start of a hot-water range in their second half; on a contract without off-peak hours, the 6 hours before the
+    next hot-water range at least 2 hours away."""
+    n = len(slots)
+    if any(x.offpeak for x in slots):
+        a = next(i for i, x in enumerate(slots) if x.offpeak)
+        b = a
+        while b < n and slots[b].offpeak:
+            b += 1
+        for i in range(a + (b - a) // 2, b):
+            if slots[i].ready_kwh > 0:
+                return a, i + 1
+        return a, b
+    for i, x in enumerate(slots):
+        if x.ready_kwh > 0 and i >= 8:
+            return max(0, i + 1 - 24), i + 1
+    return None
 
 
 def _runs_of_two(slots, start_kwh, s, chosen, unit) -> list[bool]:
@@ -515,6 +592,10 @@ def _runs_of_two(slots, start_kwh, s, chosen, unit) -> list[bool]:
     n = len(chosen)
     for i in range(n):
         if not chosen[i] or (i > 0 and chosen[i - 1]) or (i + 1 < n and chosen[i + 1]):
+            continue
+        if i == 0 and slots[0].sun_kw > 0:
+            # The sun measured now: the plan is made again within minutes, a quarter hour at peak price beside it is
+            # no part of it (since 1.0.3b1 the slots after now count no sun).
             continue
         neighbours = [j for j in (i - 1, i + 1) if 0 <= j < n]
         if neighbours:
@@ -588,9 +669,13 @@ def say(plan: Plan, now: datetime, tz: tzinfo, full: bool, panels: bool, clouds:
     if now_on and runs:
         first = runs.pop(0)
         end = clock(datetime.fromisoformat(first["fin"]), tz)
-        if plan.urgent:
+        if first.get("plein") and not plan.urgent:
+            parts.append(f"Chauffe du jour {SOURCE_WORDS[first['source']]}, jusqu'à la coupure du thermostat (au plus tard {end}).")
+        elif plan.urgent:
             parts.append(f"Chauffe maintenant en heures pleines, jusqu'à {end} : sinon l'eau chaude manquerait avant une heure moins chère.")
-        elif plan.hygiene and first["source"] not in ("soleil", "soleil_partiel"):
+        elif first["source"] in ("soleil", "soleil_partiel"):
+            parts.append("Chauffe au soleil, tant qu'il en reste assez.")
+        elif plan.hygiene:
             parts.append(f"Chauffe complète de la semaine, {SOURCE_WORDS[first['source']]}, jusqu'à {end}.")
         else:
             parts.append(f"Chauffe {SOURCE_WORDS[first['source']]} jusqu'à {end}.")
@@ -600,16 +685,11 @@ def say(plan: Plan, now: datetime, tz: tzinfo, full: bool, panels: bool, clouds:
         if not parts:
             parts.append("La réserve suffit : pas de chauffe prévue d'ici demain soir.")
         return " ".join(parts)
-    sunny = [r for r in runs if r["source"] == "soleil"]
-    night = runs[0] if runs[0]["source"] == "heures_creuses" else None
-    if not now_on and night and sunny and sunny[0]["debut"] > night["debut"]:
-        parts.append(f"Du soleil est prévu : d'abord juste assez en heures creuses ({_run_words(night, now, tz, False)}), "
-                     f"puis le soleil fera le reste ({_run_words(sunny[0], now, tz, False)}).")
-    else:
-        lead = "Peu de soleil prévu. " if panels and not sunny and not parts else ""
-        following = [_run_words(r, now, tz) for r in runs[:2]]
-        label = "Ensuite" if now_on else "Prochaines chauffes" if len(following) > 1 else "Prochaine chauffe"
-        parts.append(f"{lead}{label} : {following[0]}" + (f", puis {following[1]}." if len(following) > 1 else "."))
+    following = [_run_words(r, now, tz) + (", jusqu'au plein" if r.get("plein") else "") for r in runs[:2]]
+    label = "Ensuite" if now_on else "Prochaines chauffes" if len(following) > 1 else "Prochaine chauffe"
+    parts.append(f"{label} : {following[0]}" + (f", puis {following[1]}." if len(following) > 1 else "."))
+    if panels and not now_on and any(r.get("plein") for r in runs[:2]):
+        parts.append("Si le soleil vient avant, il fera le plein à sa place.")
     return " ".join(parts)
 
 
@@ -633,9 +713,8 @@ def build_slots(now: datetime, tz: tzinfo, price_at, offpeak_at, sun_at, learned
             produced *= sun_ratio * fade + (1 - fade)
         base = learned.base_kw[local.hour] if learned.base_kw else 0.4
         forecast = max(0.0, (produced or 0.0) - base)
-        spare = forecast * _prudence(lead)
-        if at == start and live_spare_kw is not None:
-            spare = max(0.0, live_spare_kw)
+        # The forecast is drawn, never planned on (1.0.3b1): only the sun measured now counts.
+        spare = max(0.0, live_spare_kw) if at == start and live_spare_kw is not None else 0.0
         need = need_at(local.date()) or 0.0
         drawn = sum(draw_kw(local + timedelta(minutes=m), need, times) for m in (0, 5, 10)) / 3 * SLOT_H
         out.append(Slot(at, price_at(middle), spare, base, drawn, bool(offpeak_at(middle)), forecast,

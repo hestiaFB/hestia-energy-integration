@@ -49,17 +49,15 @@ def hours_of(p: w.Plan, source: str) -> float:
 
 
 class TheNightBeforeEvening(unittest.TestCase):
-    """Frank's first examples (26 Nov. 2026): the evening before, the forecast decides the night."""
+    """The evening before. Since 1.0.3b1 the forecast never plans a heating (Frank, 1 Dec. 2026: a sun forecast that
+    did not come left the tank empty): the night is planned as if no sun came, the sun measured takes its place."""
 
-    def test_a_fine_day_tomorrow_heats_just_enough_at_night_and_the_rest_in_the_sun(self):
+    def test_a_fine_day_forecast_plans_no_sun(self):
         p, _, _ = plan(at(26, 18), bell(3.4))
-        night = sum(e for e, src in zip(p.energy, p.source) if src == "heures_creuses")
-        sun = sum(e for e, src in zip(p.energy, p.source) if src == "soleil")
-        self.assertGreater(sun, 3.0)
-        self.assertLess(night, 5.0)
+        self.assertEqual(sum(e for e, src in zip(p.energy, p.source) if src in ("soleil", "soleil_partiel")), 0)
         self.assertEqual(hours_of(p, "heures_pleines"), 0)
         self.assertIsNone(p.short_at)
-        self.assertTrue(w.say(p, at(26, 18), PARIS, False, True).startswith("Du soleil est prévu : d'abord juste assez"))
+        self.assertNotIn("prévu", w.say(p, at(26, 18), PARIS, False, True))
 
     def test_a_grey_day_tomorrow_fills_the_tank_at_night(self):
         p, _, _ = plan(at(26, 18), bell(0.7))
@@ -69,10 +67,10 @@ class TheNightBeforeEvening(unittest.TestCase):
         self.assertGreater(sum(e for e, src in zip(p.energy, p.source) if src == "heures_creuses"), 6.0)
         self.assertIsNone(p.short_at)
 
-    def test_the_fine_day_costs_less_than_the_grey_one(self):
+    def test_the_fine_day_and_the_grey_one_plan_the_same_night(self):
         fine, _, _ = plan(at(26, 18), bell(3.4))
         grey, _, _ = plan(at(26, 18), bell(0.7))
-        self.assertLess(fine.euros, grey.euros)
+        self.assertEqual(fine.on, grey.on)
 
     def test_without_panels_everything_goes_to_the_off_peak_hours(self):
         p, _, _ = plan(at(26, 18))
@@ -284,9 +282,9 @@ class ReadyForEachRange(unittest.TestCase):
             if slot.ready_kwh:
                 self.assertGreaterEqual(p.reserve[i], s.min_kwh + slot.ready_kwh - 0.01, slot.start)
 
-    def test_the_evening_is_heated_in_the_sun_cheaper_than_the_night(self):
+    def test_the_evening_is_ready_without_counting_on_the_forecast(self):
         p, _, _ = self.make()
-        self.assertGreater(sum(e for e, src in zip(p.energy, p.source) if src in ("soleil", "soleil_partiel")), 0.5, p.runs())
+        self.assertEqual(sum(e for e, src in zip(p.energy, p.source) if src in ("soleil", "soleil_partiel")), 0, p.runs())
         self.assertEqual(hours_of(p, "heures_pleines"), 0)
         self.assertIsNone(p.short_at)
 
@@ -317,19 +315,131 @@ class KeptOnIsNotHotWaterFirst(unittest.TestCase):
 
 
 class TheSunWhenItIsCheaper(unittest.TestCase):
-    """Frank, 26 Nov. 2026: « le plus économe pour le client ». Resale at 0,1276 €, off-peak at 0,1589 €: the sun to
-    spare is kept in the tank (it spares a night heating), never when it would cost more than that heating."""
+    """Frank, 26 Nov. 2026: « le plus économe pour le client ». Resale at 0,1276 €, off-peak at 0,1589 €: the sun
+    measured now is kept in the tank (it spares the night's heating), never when it would cost more than that heating."""
 
     @staticmethod
-    def sun_kept(resale: float) -> float:
+    def sun_kept(resale: float, live: float = 2.6) -> float:
         price = lambda m: 0.1589 if offpeak(m) else 0.2142      # noqa: E731
-        s = w.Settings(capacity=10, power_kw=2.4, min_kwh=0.0, export_price=resale, limit_kw=5.4, hygiene_due=False)
-        p, _, _ = plan(at(27, 9), bell(3.4), start=6.0, price=price, settings=s)
-        return sum(e for e, src in zip(p.energy, p.source) if src == "soleil")
+        s = w.Settings(capacity=10, power_kw=2.4, min_kwh=0.0, export_price=resale, limit_kw=5.4, hygiene_due=False,
+                       sun_now=True)
+        p, _, _ = plan(at(27, 12), bell(3.4), start=6.0, price=price, settings=s, live=live)
+        return p.energy[0] if p.on[0] and p.source[0] in ("soleil", "soleil_partiel") else 0.0
 
-    def test_a_resale_under_the_off_peak_price_fills_the_tank_in_the_sun(self):
-        # At 0,15 € the sun only heats what the tank needs (still cheaper than the night); at 0,1276 € it fills it.
-        self.assertGreater(self.sun_kept(0.1276), self.sun_kept(0.15) + 1.0)
+    def test_a_resale_under_the_off_peak_price_heats_in_the_sun(self):
+        self.assertGreater(self.sun_kept(0.1276), 0.5)
 
     def test_a_resale_dearer_than_the_night_is_sold(self):
         self.assertEqual(self.sun_kept(0.17), 0.0)
+
+    def test_too_little_sun_dearer_than_the_night_is_not_taken(self):
+        # 1 kW to spare out of 2,4: the rest bought at peak price, dearer than the night.
+        self.assertEqual(self.sun_kept(0.1276, live=1.0), 0.0)
+
+    def test_the_sun_now_never_drags_a_peak_quarter_hour_with_it(self):
+        s = w.Settings(capacity=10, power_kw=2.4, min_kwh=0.0, export_price=0.1276, limit_kw=5.4, hygiene_due=False)
+        p, _, _ = plan(at(27, 12), bell(3.4), start=6.0, settings=s, live=2.6)
+        self.assertEqual(p.source[0], "soleil")
+        self.assertEqual(hours_of(p, "heures_pleines"), 0, p.runs())
+
+
+class OneFullHeatingADay(unittest.TestCase):
+    """1.0.3b1 (Frank, 1 Dec. 2026: no hot water in the morning, the estimate said 50 %). Without a probe the only sure
+    mark is the thermostat's cut: a full at least once a day, in the cheapest window, until the cut."""
+
+    def daily(self, now, last_full, start=8.0, price=None, off=offpeak, times=None):
+        s = w.Settings(10, 2.4, 3.0, RESALE, 5.4, daily=True, last_full=last_full)
+        price = price or (lambda m: HC if off(m) else HP)
+        slots = w.build_slots(now, PARIS, price, off, lambda m: None, LEARNED, lambda d: 7.0, times or TIMES)
+        return w.make_plan(slots, start, s), slots
+
+    def test_the_window_is_the_night_cut_at_the_morning_range(self):
+        ranges = w.parse_ranges(["06:00-09:00", "19:00-23:00"])
+        slots = w.build_slots(at(26, 18), PARIS, lambda m: HC, offpeak, lambda m: None, LEARNED, lambda d: 7.0, ranges)
+        a, b = w.daily_window(slots)
+        self.assertEqual(slots[a].start, at(26, 22))
+        self.assertEqual(slots[b - 1].start + w.SLOT, at(27, 6))
+
+    def test_no_full_for_a_day_heats_the_night_until_the_cut(self):
+        p, slots = self.daily(at(26, 18), at(25, 4))
+        forced = [r for r in p.runs() if r["plein"]]
+        self.assertEqual(len(forced), 1, p.runs())
+        run = forced[0]
+        self.assertEqual(run["source"], "heures_creuses")
+        self.assertLessEqual(datetime.fromisoformat(run["fin"]), at(27, 6))
+        # Long enough to heat the whole tank from its minimum, whatever the estimate says.
+        span = datetime.fromisoformat(run["fin"]) - datetime.fromisoformat(run["debut"])
+        self.assertGreaterEqual(span.total_seconds() / 3600 * 2.4, 10 - 3.0)
+        self.assertIn("jusqu'au plein", w.say(p, at(26, 18), PARIS, False, False, mode=w.AUTO))
+
+    def test_a_full_in_the_sun_today_is_the_days_heating(self):
+        p, _ = self.daily(at(26, 18), at(26, 14))
+        self.assertFalse(any(r["plein"] for r in p.runs()))
+
+    def test_the_forced_heating_is_said_while_it_runs(self):
+        p, _ = self.daily(at(27, 4), at(25, 4))
+        self.assertTrue(p.on[0])
+        self.assertTrue(w.say(p, at(27, 4), PARIS, False, False, mode=w.AUTO).startswith("Chauffe du jour en heures creuses"))
+        self.assertFalse(p.urgent)
+
+    def test_a_cut_during_the_night_ends_it(self):
+        p, _ = self.daily(at(27, 4), at(27, 3, 50), start=10.0)
+        self.assertFalse(any(r["plein"] for r in p.runs()))
+
+    def test_without_off_peak_hours_the_hours_before_the_morning(self):
+        """A Base contract: the 6 hours before the first range, at least 2 hours away."""
+        base = lambda m: False  # noqa: E731
+        p, slots = self.daily(at(26, 18), at(25, 4), price=lambda m: 0.25, off=base)
+        forced = [r for r in p.runs() if r["plein"]]
+        self.assertEqual(len(forced), 1, p.runs())
+        self.assertLessEqual(datetime.fromisoformat(forced[0]["fin"]), at(27, 7))
+        self.assertGreaterEqual(datetime.fromisoformat(forced[0]["debut"]), at(27, 1))
+
+    def test_not_asked_outside_automatic(self):
+        s = w.Settings(10, 2.4, 3.0, RESALE, 5.4, last_full=at(25, 4))
+        slots = w.build_slots(at(26, 18), PARIS, lambda m: HC if offpeak(m) else HP, offpeak, lambda m: None, LEARNED,
+                              lambda d: 7.0, TIMES)
+        self.assertFalse(any(r["plein"] for r in w.make_plan(slots, 8.0, s).runs()))
+
+
+class TheCutIsTheOnlySureMark(unittest.TestCase):
+    def test_read_on_its_meter_the_count_never_says_full(self):
+        """29 Nov. 2026: the count said 100 % a minute before the cut, Hestia stopped, the cut was never seen."""
+        tank = w.Tank(9.5, at(26, 3))
+        tank.follow(at(26, 4), PARIS, 2.4, 7.0, TIMES, 10, measured=True)
+        self.assertLess(tank.kwh, 10)
+        self.assertIsNone(tank.full_at)
+        tank.follow(at(26, 4, 5), PARIS, 0.0, 7.0, TIMES, 10, seen_full=True, measured=True)
+        self.assertEqual(tank.kwh, 10)
+        self.assertEqual(tank.full_at, at(26, 4, 5))
+
+    def test_the_need_is_what_was_heated_between_two_cuts(self):
+        tank = w.Tank(10.0, at(25, 4), at(25, 4))
+        tank.follow(at(25, 6), PARIS, 0.0, 7.0, TIMES, 10)
+        tank.heated_kwh = 0.0
+        for hour in range(5):           # 11 kWh heated the next night, then the cut
+            tank.follow(at(26, hour) + timedelta(minutes=1), PARIS, 2.2, 7.0, TIMES, 10, measured=True)
+        tank.heated_kwh = 11.0
+        tank.cut(at(26, 4), 10)
+        self.assertEqual(tank.rates, [11.0])
+        self.assertEqual(tank.need_from_cuts(), 11.0)
+        # Still full the next minute: the same cut, no second need.
+        tank.cut(at(26, 4, 1), 10)
+        self.assertEqual(tank.rates, [11.0])
+        self.assertEqual(len(tank.fulls), 1)
+
+    def test_a_cut_too_close_or_too_far_teaches_nothing(self):
+        tank = w.Tank(10.0, at(25, 4), at(25, 4))
+        tank.heated_kwh = 3.0
+        tank.cut(at(25, 10), 10)
+        self.assertEqual(tank.rates, [])
+        self.assertEqual(len(tank.fulls), 1)
+
+    def test_a_busy_day_of_the_needs_read(self):
+        tank = w.Tank(10.0, at(25, 4), at(25, 4), rates=[8.0, 9.0, 10.0, 11.0, 12.0])
+        self.assertEqual(tank.need_from_cuts(), w.busy_day([8.0, 9.0, 10.0, 11.0, 12.0]))
+        self.assertIsNone(w.Tank(10.0, at(25, 4)).need_from_cuts())
+
+    def test_kept_with_its_cuts(self):
+        tank = w.Tank(10.0, at(25, 4), at(25, 4), heated_kwh=2.5, rates=[9.0], fulls=[at(25, 4).isoformat()])
+        self.assertEqual(w.Tank.from_dict(tank.as_dict()).as_dict(), tank.as_dict())

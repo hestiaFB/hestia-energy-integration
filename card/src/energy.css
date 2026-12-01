@@ -347,6 +347,16 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .whc .pb { position:relative; border-radius:3px; overflow:hidden; } .whc .pb i { position:absolute; top:0; bottom:0; }
 .whc .pb .hc { background:color-mix(in oklab, var(--nw-cold) 60%, transparent); } .whc .pb .hp { background:color-mix(in oklab, var(--nw-peak) 45%, transparent); }
 .whc .tk { position:relative; white-space:nowrap; } .whc .tk span { position:absolute; top:0; transform:translateX(-50%); } .whc .tk span.l { left:0; transform:none; }
+.whc .pst { fill:color-mix(in oklab, var(--nw-fg2) 6%, transparent); }
+.whc .sun.fut { fill:color-mix(in oklab, var(--nw-sun) 22%, transparent); }
+.whc .res.fut { stroke-dasharray:5 4; stroke-width:2; }
+.whc rect.fut { fill-opacity:.35; stroke-width:1; stroke-dasharray:4 3; }
+.whc .now { stroke:var(--nw-fg); stroke-width:1.5; }
+.whc .cut { stroke:var(--nw-benefit); stroke-width:1.5; }
+.whc .cutl { position:absolute; top:-2px; transform:translateX(-50%); font-size:10px; line-height:1; color:var(--nw-benefit); font-weight:700; white-space:nowrap; }
+.whc .tk span.nw { font-weight:700; color:var(--nw-fg); }
+.whl i.ct { width:3px; height:12px; border-radius:1px; background:var(--nw-benefit); }
+.whl i.pl { background:none; border:1px dashed var(--nw-fg2); }
 .whl { margin-top:8px; justify-content:flex-start; }
 .whl i.ln { height:3px; width:14px; border-radius:2px; }
 .whl i.dsh { width:14px; height:0; border-top:2px dashed var(--nw-act); border-radius:0; background:none; }

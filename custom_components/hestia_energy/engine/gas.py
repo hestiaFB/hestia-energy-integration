@@ -107,6 +107,9 @@ def summary(found: dict[date, Day], unit: str | None, price: float | None, contr
         day += timedelta(days=1)
     known = [d for d in each if d["q"] is not None and d["jour"] != today.isoformat()]
     biggest = max(known, key=lambda d: d["q"], default=None)
+    # On the first of the month no whole day is counted yet: the daily mean comes from the week before.
+    mean_of = [d["q"] for d in known] or [round(d.quantity, 2) for day, d in found.items()
+                                         if today - timedelta(days=7) <= day < today]
 
     months = []
     start = first
@@ -129,7 +132,7 @@ def summary(found: dict[date, Day], unit: str | None, price: float | None, contr
                  "fin_de_mois": end},
         "jours": each,
         "plus_gros": None if biggest is None else {**biggest, "euros": euros(biggest["q"])},
-        "q_par_jour": round(sum(d["q"] for d in known) / len(known), 2) if known else None,
+        "q_par_jour": round(sum(mean_of) / len(mean_of), 2) if mean_of else None,
         "douze_mois": months,
         "douze_mois_euros": None if not months or any(e is None for e in whole) else round(sum(whole), 2),
     }

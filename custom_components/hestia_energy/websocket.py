@@ -214,6 +214,10 @@ SETTINGS = vol.Schema({
         vol.Optional("reserve_min"): vol.All(vol.Coerce(float), vol.Range(min=0, max=0.8)),
         vol.Optional("demarrages"): vol.All(vol.Coerce(int), vol.Range(min=1, max=12)),
         vol.Optional("consigne"): vol.All(vol.Coerce(float), vol.Range(min=40, max=85)),
+        # The sun measured (1.0.3b1): the share of the heater's power to spare, the wait to start, the wait to stop.
+        vol.Optional("soleil_part"): vol.All(vol.Coerce(float), vol.Range(min=0.2, max=1.0)),
+        vol.Optional("soleil_attente_min"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),
+        vol.Optional("soleil_arret_min"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),
     }),
 })
 KEYS = ("kva", "margin", "export_price", "option", "bag_price", "notify_service", "notify_hour", "offpeak", "offpeak_weekend", "offer", "price_hp",
