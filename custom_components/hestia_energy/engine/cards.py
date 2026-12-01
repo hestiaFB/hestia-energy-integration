@@ -70,13 +70,15 @@ def stove_stock(stock_kg: float | None, season_kg: float | None, days_used: floa
 
 def night_devices(home: Home, end: date, baseload_w: float | None, price: float | None, names: dict | None = None) -> dict | None:
     """What each measured device draws when the home is at its quietest at night (the quietest fifth of the night
-    hours of the last 28 nights, those the baseload is read on), and what is left « sans prise mesurée »."""
-    if home.bought is None:
+    hours of the last 28 nights, those the baseload is read on), and what is left « sans prise mesurée ». The heating
+    is not a standby: neither listed nor counted (issue 40)."""
+    standby = baseline.standby(home)
+    if standby is None:
         return None
     tz = home.tz
     first = end - timedelta(days=baseline.WINDOW_DAYS)
     night = {}
-    for hour in home.bought.hours:
+    for hour in standby.hours:
         local = hour.start.astimezone(tz)
         if hour.kwh is not None and hour.hours == 1 and baseline.NIGHT[0] <= local.hour < baseline.NIGHT[1] and first < local.date() <= end:
             night[hour.start] = hour.kwh
@@ -84,8 +86,9 @@ def night_devices(home: Home, end: date, baseload_w: float | None, price: float 
         return None
     quiet = sorted(night, key=night.get)[:max(QUIET_MIN_HOURS, int(len(night) * QUIET_SHARE))]
     rows = []
+    heating = {id(r) for r in baseline.heating_readings(home)}
     for reading in home.of("device"):
-        if reading.meter.included_in:
+        if reading.meter.included_in or id(reading) in heating:
             continue
         values = {h.start: h.kwh for h in reading.series.hours if h.kwh is not None and h.hours == 1}
         seen = [values[t] for t in quiet if t in values]
