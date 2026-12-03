@@ -50,24 +50,6 @@ def panel_groups(channel_rows: dict[str, list[dict]], names: dict[str, str], tz:
     return [{"nom": n, "kwh": round(k, 2)} for n, k in sorted(out.items(), key=lambda x: -x[1])]
 
 
-# --- Chauffage · depuis le 1er octobre --------------------------------------------------------------------------
-
-def season_start(today: date) -> date:
-    """The heating season starts on 1 October (Suivi Stock Pellet's own season)."""
-    return date(today.year if today.month >= 10 else today.year - 1, 10, 1)
-
-
-def stove_stock(stock_kg: float | None, season_kg: float | None, days_used: float | None, first: date, today: date) -> dict | None:
-    """The pellets left, and how many days of stove they make at this season's pace."""
-    if stock_kg is None:
-        return None
-    days = days_used if days_used and days_used > 0 else (today - first).days + 1
-    per_day = season_kg / days if season_kg and days else None
-    return {"stock_kg": _r(stock_kg, 1), "jours_restants": None if not per_day else round(stock_kg / per_day)}
-
-
-# --- Veille · les dernières nuits -------------------------------------------------------------------------------
-
 def night_devices(home: Home, end: date, baseload_w: float | None, price: float | None, names: dict | None = None) -> dict | None:
     """What each measured device draws when the home is at its quietest at night (the quietest fifth of the night
     hours of the last 28 nights, those the baseload is read on), and what is left « sans prise mesurée ». The heating

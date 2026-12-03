@@ -39,7 +39,7 @@ Elle part de votre contrat et de ce qu’Enedis mesure. Elle conseille ; elle ne
   - [HA Linky](https://github.com/bokub/ha-linky) ou [MyElectricalData](https://www.myelectricaldata.fr/) : sans matériel, la consommation de la veille, envoyée par Enedis ;
   - [un module sur le Linky](https://github.com/hekmon/linkytic) (LiXee / ZLinky, linkytic) : la consommation en direct ;
   - tout autre compteur déjà déclaré dans la page Énergie (Shelly EM, pince, onduleur…).
-- En plus, si vous en avez : des prises mesurées, des panneaux solaires, un compteur d’eau, un poêle à granulés suivi par Suivi Stock Pellet. Voir [les extensions](docs/extensions.md).
+- En plus, si vous en avez : des prises mesurées, des panneaux solaires, un compteur d’eau, Hestia Chauffage pour le coût du chauffage (radiateurs, poêle, gaz). Voir [les extensions](docs/extensions.md).
 
 ## Installation
 
@@ -80,7 +80,7 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Én
 - **Sources** : chaque chose mesurée, d’où elle vient, comparée à Enedis.
 - **Bilan** : les euros du mois, les derniers bilans, les 12 derniers mois.
 - **Appareils**, **Extensions**, **À propos**.
-- **Réglages** : le contrat (Base, heures creuses ou Tempo), les plages d’heures creuses, la puissance, les prix, l’eau, les granulés, les notifications.
+- **Réglages** : le contrat (Base, heures creuses ou Tempo), les plages d’heures creuses, la puissance, les prix, l’eau, le gaz, les notifications.
 
 Les tarifs réglementés d’EDF (Tarif Bleu) sont dans l’intégration, depuis 2012 : chaque jour passé est compté au prix de son époque. Une autre offre ? Recopiez les prix de votre facture. Un prix inconnu reste inconnu : Énergie n’invente jamais un euro. [L’onglet Énergie en détail](docs/panneau.md) · [Le contrat et les prix](docs/contrat.md).
 
@@ -102,7 +102,7 @@ Par exemple : lancer le chauffe-eau quand **Soleil en trop** passe à oui, ou co
 
 Hestia fait le plan de chauffe d’un chauffe-eau sur une prise connectée. Au soleil quand il y en aura, en heures creuses sinon, selon le temps de demain, sans jamais manquer d’eau chaude. Elle ne le commande pas elle-même : un capteur dit quand chauffer, et votre automatisation (un blueprint est fourni) allume la prise. Il démarre en **Simulation** : rien n’est commandé tant que vous ne passez pas en Automatique. [Le chauffe-eau en détail](docs/chauffe-eau.md).
 
-Hestia Énergie reconnaît seule HA Linky, linkytic, RTE Tempo, OpenDTU, Comwatt, Versatile Thermostat, Suivi Stock Pellet et Hestia Weather. Elle les lit, ne les commande jamais, et chacune se coupe d’un interrupteur. [Les extensions](docs/extensions.md).
+Hestia Énergie reconnaît seule HA Linky, linkytic, RTE Tempo, OpenDTU, Comwatt, Versatile Thermostat, Hestia Weather et Hestia Chauffage. Elle les lit, ne les commande jamais, et chacune se coupe d’un interrupteur. [Les extensions](docs/extensions.md).
 
 ## Langues
 
@@ -135,7 +135,7 @@ Pas encore vérifié sur une vraie maison :
 - **Le chauffe-eau piloté** : il démarre en Simulation, pour regarder ses plans avant de lui confier la prise.
 - **Tempo** : les couleurs et leurs prix sont comptés, mais aucune maison en Tempo n’a encore servi d’essai.
 - **Le gaz** : compté comme l’électricité, quantités, euros et abonnement, d’après les compteurs de la page Énergie. Aucune maison au gaz n’a encore servi d’essai. Sa part du chauffage viendra avec Hestia Chauffage.
-- **Bois, fioul** : pas encore comptés. Le poêle à granulés l’est, avec Suivi Stock Pellet.
+- **Bois, fioul** : pas encore comptés. Le poêle à granulés l’est par Hestia Chauffage, qui lit Suivi Stock Pellet.
 - **Pompe à chaleur** : sa consommation est comptée avec le reste de l’électricité, mais aucune maison équipée n’a encore servi d’essai.
 
 À savoir aussi :

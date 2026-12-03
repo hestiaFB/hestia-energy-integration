@@ -39,10 +39,10 @@ type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;eu
  douze_mois:{mois:string;q:number;euros:number|null}[];douze_mois_euros:number|null};
 type Settings={reglages:Record<string,unknown>;trouve:{option:Found<string>;offpeak:Found<[string,string][]>;offpeak_weekend?:Found<string>;kva:Found<number>;offer:Found<string>;
  tarif_bleu:{hp?:number|null;hc?:number|null;base?:number|null;abonnement:number|null};prix_page:Record<string,number>;export_price:Found<number>;water_price:Found<number>;gas_price?:Found<number>;gas_unit?:string|null;
- margin:Found<number>;sac_kg:number|null;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
+ margin:Found<number>;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
 
 const REPO='https://github.com/hestiaFB/hestia-energy-integration';
-const VERSION='1.0.4';
+const VERSION='1.0.5';
 const BLUEPRINT='https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url='+encodeURIComponent(REPO+'/blob/main/blueprints/automation/hestia_energy/piloter_chauffe_eau.yaml');
 const HEATER_MODES:[string,string,string][]=[['simulation','Simulation','Hestia montre ce qu’il ferait. Votre automatisation ne touche pas au chauffe-eau.'],
  ['apprentissage','Apprentissage','Chauffe en heures creuses, comme avant, le temps que Hestia apprenne le ballon (une semaine, et un plein vu). Il dit quand passer en Automatique.'],
@@ -318,7 +318,7 @@ export class HestiaEnergySetup extends LitElement {
   const s=h.sources.find(x=>x.id===id);
   if(!s)return this.sourcesPage(h);
   const fuel=this.val<string|null>('stove_fuel');
-  const bag=this.val<number|null>('bag_price'),exp=this.val<number|null>('export_price')??this.settings?.trouve.export_price.valeur;
+  const exp=this.val<number|null>('export_price')??this.settings?.trouve.export_price.valeur;
   return html`${this.head(s.nom,{back:['sources','Sources'],chips:html`<div class="chips">${s.chiffres.map(c=>html`<span class=${'m'+(c.benefice?' ben':'')}>${c.texte}</span>`)}${this.pill(s.etat,s.etat==='todo'?'À régler':'Suivie')}</div>`})}
    ${s.id==='poele'&&s.gaz_declare?listSection('Ce que brûle le poêle',[listRow({label:'Le poêle brûle',control:true,sub:fuel?undefined:'La page Énergie le déclare en gaz : dites-le une fois, Hestia s’en souviendra.',
      value:segmented('Le poêle brûle',[['pellets','Des granulés'],['gas','Du gaz']],(fuel??undefined) as 'pellets'|'gas'|undefined,v=>this.set('stove_fuel',v))})]):nothing}
@@ -326,7 +326,6 @@ export class HestiaEnergySetup extends LitElement {
     this.haRow('Changer dans la page Énergie de Home Assistant')])}
    ${s.enedis?.length?listSection('Comparé à Enedis',s.enedis.map(e=>listRow({label:e.titre,sub:e.texte})))
     :s.suit_enedis?listSection('Comparé à Enedis',[listRow({label:'Vos euros suivent Enedis, jour par jour.'})]):nothing}
-   ${s.id==='poele'?listSection('',[listRow({label:'Prix du sac de granulés',value:bag!=null?eur(bag):'—',sub:this.settings?.trouve.sac_kg?`Sac de ${num(this.settings.trouve.sac_kg)} kg.`:undefined,go:()=>this.go('reglages')})]):nothing}
    ${s.id==='revente'&&exp!=null?listSection('',[listRow({label:'Prix de revente',value:num(exp,4)+' € le kWh',go:()=>this.go('reglages')})]):nothing}
    ${this.fixedRow(s.corrige)}`;
  }
@@ -521,8 +520,6 @@ export class HestiaEnergySetup extends LitElement {
      value:html`<select aria-label="Marge" @change=${(e:Event)=>this.set('margin',Number((e.target as HTMLSelectElement).value)/100)}>${[5,10,15,20,25,30].map(v=>html`<option value=${v} ?selected=${margin===v}>${v} %</option>`)}</select>
      ${margin===10?html`<span class="nk-def">par défaut</span>`:html`<button type="button" class="nk-reset-s" @click=${()=>this.set('margin',0.1)}>Rétablir</button>`}`})],
      {help:'Énergie donne à Versatile Thermostat la puissance de la maison et la limite à ne pas dépasser. C’est lui qui coupe et rallume.'}):nothing}
-   ${a.poele?listSection('Le poêle',[listRow({label:'Prix du sac de granulés',control:true,sub:'Les achats saisis dans Suivi Stock Pellet passent avant.',
-     value:html`<input type="number" step="0.01" min="0" aria-label="Prix du sac" placeholder="—" .value=${this.val('bag_price')!=null?String(this.val('bag_price')):''} @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set('bag_price',v===''?null:Number(v));}}><span class="nk-unit">€ le sac${f.sac_kg?` de ${num(f.sac_kg)} kg`:''}</span>`})]):nothing}
    ${a.gaz?listSection('Le gaz',[
      listRow({label:'Prix du kWh',control:true,sub:'Taxes comprises, comme sur la facture. Vide : celui de la page Énergie.',value:numIn('gas_price','€ le kWh',0.0001,f.gas_price?.valeur,f.gas_price?.source,'Prix du kWh de gaz')}),
      listRow({label:'Abonnement par mois',control:true,sub:'CTA comprise, taxes comprises. Ajouté au gaz brûlé dans le Bilan et sur la carte.',value:numIn('gas_subscription','€ par mois',0.01,null,null,'Abonnement du gaz par mois')}),

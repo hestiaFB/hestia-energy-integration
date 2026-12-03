@@ -37,8 +37,6 @@ FULL_EVERY = timedelta(hours=24)
 LIVE_MIN_S = 10
 # The household's settings with their defaults (rule: what depends on the home is a setting, never a constant).
 DEFAULTS = {"kva": None, "option": None, "margin": 0.1, "watched": {"seche_serviettes": 24}, "export_price": None,
-            # the pellet bag (€), when Suivi Stock Pellet has no purchase to price the kilo from
-            "bag_price": None,
             # the off-peak hours as typed (« 22:00-06:00 »), used when no meter shows them
             "offpeak": None, "offpeak_weekend": None,
             # 1.0.1b3: the home battery's charge sensor (%) when the one found is not the right one, and its usable kWh
@@ -161,6 +159,8 @@ class EnergyCoordinator:
         """The Energy page and the extensions, read quickly before the entities are made: which ones exist (the level
         reached) is decided here; their values come with the first reports, in the background."""
         self.settings.update(await self.store.async_load() or {})
+        # 1.0.5: the pellet stove is Hestia Heating's alone (Frank, 3 Dec. 2026); its bag price is no setting here.
+        self.settings.pop("bag_price", None)
         kept = await self.cold_store.async_load() or {}
         # « lieu »: the Weather place the days were read from (absent before 17 Nov. 2026: kept for the place found first).
         self._cold_place = kept.get("lieu")
@@ -193,7 +193,7 @@ class EnergyCoordinator:
 
     async def async_start(self) -> None:
         self._unsubs.append(await reader.listen_prefs(self.hass, self._prefs_changed))
-        # The meter's period (TIC), the inverters, the pellets come from integrations that may publish their entities
+        # The meter's period (TIC), the inverters come from integrations that may publish their entities
         # after this one starts: looked for again once Home Assistant has started, and five minutes later.
         fired = []
 
@@ -279,7 +279,7 @@ class EnergyCoordinator:
 
     def used(self, key: str) -> bool:
         """An extension the household did not switch off in the hub (H8): « tic », « linky », « tempo », « opendtu »,
-        « comwatt », « vt », « pellets », « meteo », « confort »."""
+        « comwatt », « vt », « meteo », « confort »."""
         return (self.settings.get("extensions") or {}).get(key, True) is not False
 
     def _switch_off(self) -> None:
@@ -292,8 +292,6 @@ class EnergyCoordinator:
             self.extras["tempo_today"] = self.extras["tempo_tomorrow"] = None
         if not self.used("opendtu"):
             self.extras["inverter"], self.extras["channels"] = None, []
-        if not self.used("pellets"):
-            self.extras["pellets"] = None
         if not self.used("comwatt") and self.page is not None and self.page.devices:
             found = reader.origins(self.hass, [m.stat for m in self.page.devices])
             self.page.devices = [m for m in self.page.devices if (found.get(m.stat) or {}).get("platform") != "comwatt"]
@@ -386,8 +384,6 @@ class EnergyCoordinator:
         ids = {m.stat for m in self.page.meters}
         ids |= {e for m in self.page.meters for e in m.power.entities}
         ids |= set(self.extras["channels"])
-        if self.extras.get("pellets"):
-            ids.add(self.extras["pellets"]["consumed"])
         # Enedis (fait foi) when HA Linky or MyElectricalData imports it, and it is not the page's own meter.
         in_page = {m.stat for m in self.page.meters}
         self.reference = {k: v for k, v in (await reader.reference_statistics(self.hass)).items() if v not in in_page}
@@ -523,46 +519,20 @@ class EnergyCoordinator:
                 "officielles": list(sources.OFFICIAL)}
 
     def _heating(self, home, local: datetime, month, weather: str) -> dict:
-        """The pellet stove counted by Énergie, and whether Hestia Weather gives the cold (for the unusual days).
+        """Whether Hestia Weather gives the cold (for the unusual days).
 
         The heating's share of the electricity is no longer guessed here (1.0.1b8): it is Hestia Heating's, which reads
         each day's energy through the interface (api.days) and gives its cost back (cout_chauffage). Frank, 27 Nov.
-        2026: « si cela concerne le chauffage, cela doit aller à la brique chauffage. Sans chauffage on reste très bref »."""
-        stove = self._stove(local)
+        2026: « si cela concerne le chauffage, cela doit aller à la brique chauffage. Sans chauffage on reste très bref ».
+        The pellet stove too (1.0.5, Frank, 3 Dec. 2026): Hestia Heating reads Suivi Stock Pellet, Énergie no more."""
         if weather != "oui":
             state = {"non": "sans_meteo", "ancienne": "meteo_ancienne", "incompatible": "meteo_incompatible",
                      "sans_lieu": "meteo_sans_lieu"}.get(weather, "sans_meteo")
-            return {"etat": state, "poele": stove}
+            return {"etat": state}
         if not any(d < local.date() for d in self.cold):
             # Weather is there but gives no past day: its place has no temperature sensor, or none old enough.
-            return {"etat": "meteo_sans_donnees", "lieu": self.weather.get("nom"), "poele": stove}
-        return {"etat": "meteo", "poele": stove}
-
-    def _stove(self, local: datetime) -> dict | None:
-        """The pellet stove this month and this season (from October), in kilos and euros (9.1)."""
-        found = self.extras.get("pellets") if self.extras else None
-        if not found:
-            return None
-        rows = self.rows.get(found["consumed"])
-        per_kg = heating.price_per_kg(found.get("spent_eur"), found.get("bought_kg"), self.settings.get("bag_price"),
-                                      found.get("bag_kg"))
-        now = local
-        month_start = datetime.combine(now.date().replace(day=1), datetime.min.time(), self.tz)
-        season_year = now.year if now.month >= 10 else now.year - 1
-        season_start = datetime(season_year, 10, 1, tzinfo=self.tz)
-        if rows:
-            series = stats.energy(found["consumed"], rows)
-            month = heating.pellets(stats.total(series, month_start, now).kwh, per_kg)
-            season = heating.pellets(stats.total(series, season_start, now).kwh, per_kg)
-        else:
-            # No statistics kept for it: the season's total Suivi Stock Pellet shows (it starts again each October).
-            month, season = None, heating.pellets(found.get("season_kg"), per_kg)
-        if season is None:
-            return None
-        first = cards.season_start(now.date())
-        return {"mois": None if month is None else month.as_dict(), "saison": season.as_dict(), "prix_kg": None if per_kg is None else round(per_kg, 3),
-                "sac_kg": found.get("bag_kg"), "du": first.isoformat(),
-                **(cards.stove_stock(found.get("stock_kg"), season.kg, found.get("days_used"), first, now.date()) or {})}
+            return {"etat": "meteo_sans_donnees", "lieu": self.weather.get("nom")}
+        return {"etat": "meteo"}
 
     def _prices(self, now: datetime) -> dict:
         """The prices the Energy page gives now (an entity or a number), per period.

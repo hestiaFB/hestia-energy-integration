@@ -153,7 +153,6 @@ def detect(hass: HomeAssistant) -> dict:
         if found["inverter"] and not found["channels"]:
             found["channels"] = [n for n in names if re.search(r"_ch\d+_power$", n)]
     found["channels"].sort()
-    found["pellets"] = pellet_tracking(hass, sensors)
     return found
 
 
@@ -189,31 +188,6 @@ def battery_soc(hass: HomeAssistant, entities: list[str]) -> str | None:
         if len(found) == 1:
             return found[0]
     return None
-
-
-def pellet_tracking(hass: HomeAssistant, sensors: list | None = None) -> dict | None:
-    """Suivi Stock Pellet (the pellet stove's extension): its sensors found by the role each one carries
-    (`suivi_stock_pellet_key`), so a renamed entity, or a copy of it, is still found; the season's purchases and the
-    bag's weight. None without it."""
-    roles = {}
-    for state in sensors if sensors is not None else hass.states.async_all("sensor"):
-        key = state.attributes.get("suivi_stock_pellet_key")
-        if key and key not in roles:
-            roles[key] = state
-    if "consomme_kg" not in roles:
-        return None
-
-    def number(role):
-        try:
-            return float(roles[role].state) if role in roles else None
-        except (TypeError, ValueError):
-            return None
-
-    stock = roles.get("stock")
-    return {"consumed": roles["consomme_kg"].entity_id, "season_kg": number("consomme_kg"), "spent_eur": number("depense"), "bought_kg": number("achete_kg"),
-            "bag_kg": stock.attributes.get("poids_sac_kg") if stock else None,
-            # what is left, and the days the stove was used this season (its pace)
-            "stock_kg": number("stock"), "days_used": number("jours_utilisation")}
 
 
 def origins(hass: HomeAssistant, stats: list[str]) -> dict[str, dict]:

@@ -32,8 +32,6 @@ EXTENSIONS = (
      "Énergie ne voit que les prises mesurées de la maison.", None),
     ("vt", "Appareils et chauffage", "Versatile Thermostat", "Le chauffage en direct, pièce par pièce ; reçoit la puissance pour délester.",
      "Le chauffage se lit seulement dans les bilans, et rien n’est délesté.", "https://github.com/jmcollin78/versatile_thermostat"),
-    ("pellets", "Appareils et chauffage", "Suivi Stock Pellet", "Les sacs de granulés achetés et brûlés.",
-     "Le poêle n’est pas compté.", None),
 )
 RUNNING_W = 50
 # The overview says a source « en retard » past these (Frank, 20 Nov. 2026, the technical overview): a meter of Home
@@ -361,19 +359,14 @@ def build_sources(hass, c) -> list[dict]:
         meters = [*page.batteries_in, *page.batteries_out]
         add("batterie", "Électricité", "Batterie", "Ce que la batterie garde et rend.", meters,
             [_origin(m, "Page Énergie", "La charge." if m.kind == "battery_in" else "La décharge.", hass) for m in meters], [])
+    # A stove declared as gas in the Energy page: shown so that it is not taken for the home's gas. Its pellets and
+    # their price are Hestia Heating's (1.0.5).
     stove = [m for m in page.gas if _stove(m, c)]
-    pellets = c.extras.get("pellets")
-    if stove or pellets:
-        season = ((d.get("chauffage") or {}).get("poele") or {}).get("saison") or {}
+    if stove:
         declared = c.settings.get("stove_fuel") is None and any(f["id"] == "p_fausse_source" for f in findings)
         origin = [_origin(m, "Page Énergie · en gaz", "", hass) for m in stove]
-        if pellets:
-            origin.append({"nom": _friendly(hass, pellets["consumed"]) or "Suivi Stock Pellet", "role": "Extension",
-                           "texte": "Les sacs achetés et brûlés.", "entite": pellets["consumed"]})
-        kg = season.get("kg")
-        add("poele", "Chaleur", "Poêle à granulés", "Les granulés brûlés et leur prix.", stove, origin,
-            [{"texte": f"{phrases.number(kg)} kg cette saison" if kg is not None else None}, {"texte": _eur(season.get("eur"))}],
-            gaz_declare=bool(stove), sous="Déclaré en gaz dans la page Énergie." if declared else None)
+        add("poele", "Chaleur", "Poêle à granulés", "Compté par Hestia Chauffage, pas comme du gaz.", stove, origin, [],
+            gaz_declare=True, sous="Déclaré en gaz dans la page Énergie." if declared else None)
     gas = [m for m in page.gas if m not in stove]
     if gas:
         add("gaz", "Chaleur", "Gaz", "Le gaz consommé par la maison.", gas,
@@ -450,7 +443,7 @@ def build_extensions(hass, c, devices: list[dict]) -> list[dict]:
         "tic": bool(found.get("period")) or tic_meter,
         "linky": "linky" in components or bool(reference) or any(sources.source_of(m.stat) == sources.HA_LINKY for m in page_imports),
         "tempo": bool(found.get("tempo_today")), "opendtu": bool(found.get("inverter")),
-        "comwatt": bool(found.get("comwatt")), "vt": "versatile_thermostat" in components, "pellets": bool(found.get("pellets")),
+        "comwatt": bool(found.get("comwatt")), "vt": "versatile_thermostat" in components,
     }
     where = {
         "meteo": ["Bilan · le chauffage", "Les cartes · Chauffage"], "confort": ["Confort · le prix de chaque aération"],
@@ -460,7 +453,6 @@ def build_extensions(hass, c, devices: list[dict]) -> list[dict]:
         "tempo": ["Le prix de chaque jour"] if c.contract is not None and c.contract.option == tariff.TEMPO else [],
         "opendtu": ["Soleil produit"], "comwatt": [f"{comwatt_n} appareil{'s' if comwatt_n > 1 else ''}"] if comwatt_n else [],
         "vt": ([f"{heaters} chauffage{'s' if heaters > 1 else ''}"] if heaters else []) + ["Délestage"],
-        "pellets": ["Poêle à granulés"],
     }
     problem = weather_problem(hass, c)
     weather = c.weather or {}
@@ -632,7 +624,6 @@ def found_settings(hass, c) -> dict:
         if export is not None:
             break
     water = next((m.price.number for m in page.water if m.price.number is not None), None) if page else None
-    pellets = (c.found_extras or {}).get("pellets")
     # The gas: the page's price is per unit of the meter; shown per kWh (a m³ divided by the bill's coefficient).
     gas_meters = [m for m in page.gas if not _stove(m, c)] if page else []
     gas_unit = engine_gas.unit_of([m.stat for m in gas_meters], c.gas_units)
@@ -657,10 +648,9 @@ def found_settings(hass, c) -> dict:
                       "source": None if gas_kwh is None else "lu dans la page Énergie" if gas_unit != "m³" else "d'après le prix du m³ de la page Énergie"},
         "gas_unit": gas_unit,
         "margin": {"valeur": 0.1, "source": "par défaut"},
-        "sac_kg": (pellets or {}).get("bag_kg"),
         "notify": [{"id": f"notify.{n}", "nom": n.replace("mobile_app_", "").replace("_", " ").capitalize()} for n in services],
         "a": {"revente": bool(page and page.exports), "eau": bool(page and page.water), "gaz": bool(gas_meters),
-              "poele": bool(pellets) or any(_stove(m, c) for m in (page.gas if page else [])),
+              "poele": any(_stove(m, c) for m in (page.gas if page else [])),
               "delestage": "versatile_thermostat" in hass.config.components and c.used("vt"),
               "un_compteur": bool(page) and not {"hp", "hc"} <= periods},
     }
