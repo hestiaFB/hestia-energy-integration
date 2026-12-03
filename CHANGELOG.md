@@ -1,3 +1,9 @@
+## 1.1.0b2 — La marche forcée se voit sur le graphique du chauffe-eau
+
+### Corrections
+
+- **Chauffe-eau, « Ce qui s’est passé, ce qui est prévu »** : une marche forcée (« Chauffer maintenant ») apparaît maintenant sur le graphique, encadrée en pointillés, même quand le ballon ne prend presque rien. Si le ballon était déjà plein, la légende le dit : « le ballon était déjà plein, il n’a presque rien pris ». Avant, une marche forcée sur un ballon déjà chaud ne laissait aucune trace, seulement le retour de la réserve à 100 %.
+
 ## 1.1.0b1 — Énergie lit « Ma maison »
 
 « Ma maison », sur le panneau Hestia, se remplit une fois pour toutes les briques. Énergie y prend ce qui lui sert, sans rien perdre de ce qu’elle sait déjà : ce que vous avez dit dans Énergie et ce qu’elle trouve dans la page Énergie passent toujours en premier.

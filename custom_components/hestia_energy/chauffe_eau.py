@@ -109,7 +109,9 @@ class WaterHeater:
         self.tank = wh.Tank.from_dict(kept.get("reserve"))
         self.real = wh.Tank.from_dict(kept.get("reserve_reelle"))
         self.ledger = {d: v for d, v in (kept.get("jours") or {}).items() if isinstance(v, dict)}
-        self.past = {k: v for k, v in (kept.get("passe") or {}).items() if isinstance(v, list) and len(v) == 6}
+        # A quarter hour: 6 values before 1.1.0b2, then 7 (the forced heating asked during it).
+        self.past = {k: (v + [0] if len(v) == 6 else v) for k, v in (kept.get("passe") or {}).items()
+                     if isinstance(v, list) and len(v) in (6, 7)}
 
     async def async_save(self) -> None:
         self._dirty = False
@@ -367,7 +369,8 @@ class WaterHeater:
 
     def _remember(self, now: datetime, heater_w: float | None, power_kw: float, spare: float | None, capacity: float) -> None:
         """What happened, by quarter hour, for the card's last 24 hours: the reserve, what was heated and how much of it
-        in the sun, the sun to spare, the off-peak hours."""
+        in the sun, the sun to spare, the off-peak hours, and whether a forced heating was asked (1.1.0b2: shown even
+        when the tank, already full, took nothing; on 3 Dec. 2026 the card showed no trace of one)."""
         last, self._past_at = self._past_at, now
         if last is None:
             return
@@ -380,8 +383,10 @@ class WaterHeater:
         sun_kw = max(0.0, spare or 0.0)
         tank = self.tank if self.mode != wh.SIMULATION or self.real.kwh is None else self.real
         pct = wh.hot_pct(tank.kwh, capacity, self._tepid)
-        entry = self.past.setdefault(key, [pct, 0.0, 0.0, 0.0, 0.0, 1 if self._offpeak(now) else 0])
+        entry = self.past.setdefault(key, [pct, 0.0, 0.0, 0.0, 0.0, 1 if self._offpeak(now) else 0, 0])
         entry[0] = pct
+        if self._boost_until is not None:
+            entry[6] = 1
         entry[1] = round(entry[1] + heat_kw * hours, 4)
         entry[2] = round(entry[2] + min(heat_kw, sun_kw) * hours, 4)
         entry[3] = round(entry[3] + sun_kw * hours, 4)
@@ -392,7 +397,8 @@ class WaterHeater:
 
     def _past_curve(self, now: datetime) -> list:
         """The last 24 hours by half hour, as the plan's curve: [start, reserve %, sun to spare kW, off-peak, how it
-        heated (« soleil », « soleil_partiel », « heures_creuses », « heures_pleines ») or None]."""
+        heated (« soleil », « soleil_partiel », « heures_creuses », « heures_pleines ») or None, forced heating asked
+        (1 or 0)]."""
         utc = now.astimezone(dt_util.UTC)
         start = utc - timedelta(minutes=utc.minute % 30, seconds=utc.second, microseconds=utc.microsecond) - PAST
         out = []
@@ -401,7 +407,7 @@ class WaterHeater:
             parts = [self.past.get(at.isoformat()), self.past.get((at + BUCKET).isoformat())]
             parts = [p for p in parts if p]
             if not parts:
-                out.append([at.isoformat(), None, 0.0, 0, None])
+                out.append([at.isoformat(), None, 0.0, 0, None, 0])
                 continue
             heat = sum(p[1] for p in parts)
             sun = sum(p[2] for p in parts)
@@ -409,7 +415,8 @@ class WaterHeater:
             offpeak = parts[-1][5]
             source = None if heat < 0.05 else "soleil" if sun >= heat / 2 else "soleil_partiel" if sun >= heat / 5 else \
                 "heures_creuses" if offpeak else "heures_pleines"
-            out.append([at.isoformat(), parts[-1][0], round(sum(p[3] for p in parts) / hours, 2), offpeak, source])
+            forced = 1 if any(p[6] for p in parts) else 0
+            out.append([at.isoformat(), parts[-1][0], round(sum(p[3] for p in parts) / hours, 2), offpeak, source, forced])
         return out
 
     def _follow_real(self, now: datetime, tz, heater_w: float | None, need: float, times, capacity: float,
