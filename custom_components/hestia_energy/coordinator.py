@@ -22,12 +22,12 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import hub_view, reader
+from . import home_sheet, hub_view, reader
 from .chauffe_eau import WaterHeater
 from .const import DOMAIN
 from .engine import battery as engine_battery
 from .engine import water_heater as engine_heater
-from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, hub, solar, home as engine_home, live, phrases, report, sources, stats, tariff
+from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, house, hub, label, solar, home as engine_home, live, phrases, report, sources, stats, tariff
 from .engine.rows import Rows, merge as merge_rows
 
 _LOGGER = logging.getLogger(__name__)
@@ -98,6 +98,9 @@ class EnergyCoordinator:
         self.cold_store = Store(hass, 1, f"{DOMAIN}.cold")
         # The Tempo colour of each day seen (the Recorder forgets them after ten days, the bills need them all).
         self.colour_store = Store(hass, 1, f"{DOMAIN}.tempo")
+        # Each past day's pellets as Hestia Heating counted them (kg): it keeps 30 days, the label needs a year (1.1.0b1).
+        self.pellet_store = Store(hass, 1, f"{DOMAIN}.granules")
+        self.pellets: dict[date, float] = {}
         self.colours: dict[date, str] = {}
         # The home battery (1.0.1b3): the capacities learned from its swings of charge, kept across restarts.
         self.battery_store = Store(hass, 1, f"{DOMAIN}.battery")
@@ -152,6 +155,8 @@ class EnergyCoordinator:
         self._cold_asked: dict[date, date] = {}
         # The water heater driven by Hestia (1.0.1b1): its plan, its reserve, its « Chauffe-eau : chauffer ».
         self.heater = WaterHeater(self)
+        # What Énergie takes of « Ma maison » (1.1.0b1, engine/house.py): {} until read, or without the sheet.
+        self.house: dict = {}
 
     # --- life ---------------------------------------------------------------------------------------------------
 
@@ -166,6 +171,8 @@ class EnergyCoordinator:
         self._cold_place = kept.get("lieu")
         self.cold = {date.fromisoformat(d): v for d, v in kept.items() if d != "lieu"}
         self.colours = {date.fromisoformat(d): c for d, c in (await self.colour_store.async_load() or {}).items()}
+        self.pellets = {date.fromisoformat(d): kg for d, kg in (await self.pellet_store.async_load() or {}).items()
+                        if isinstance(kg, (int, float))}
         self.battery.learned = list((await self.battery_store.async_load() or {}).get("capacites_kwh") or [])
         # The regulated tariffs embedded in the brick: a file, read in a worker thread (never on the loop).
         self.table = await self.hass.async_add_executor_job(tariff.load_regulated)
@@ -184,6 +191,25 @@ class EnergyCoordinator:
                           "contrat": {"option": self.settings.get("option") or ("hphc" if {"hp", "hc"} <= periods
                                                                                 else "base" if self.page.imports else None)}})
 
+    def stove_fuel(self) -> str | None:
+        """What a stove declared as gas burns: said in Sources, else on « Ma maison », else None."""
+        return house.stove_fuel(self.settings.get("stove_fuel"), self.house)
+
+    @callback
+    def take_house(self, found: dict) -> None:
+        """« Ma maison » read again: the reports follow only when the stove's fuel changed (the gas counted differs);
+        the water heater plans again with its first need; the hub reads the rest at its next page."""
+        if found == self.house:
+            return
+        fuel = self.stove_fuel()
+        self.house = found
+        self.heater.replan()
+        if self.data.get("pret"):
+            self._label()
+            self._notify()
+        if self.data.get("pret") and self.stove_fuel() != fuel:
+            self._background(self.async_refresh(full=False), f"{DOMAIN}_home_sheet")
+
     def _background(self, coro, name: str) -> None:
         """A task that ends with the entry: unloaded, nothing of it goes on (no live listener set again afterwards)."""
         if self._stopped:
@@ -193,6 +219,8 @@ class EnergyCoordinator:
 
     async def async_start(self) -> None:
         self._unsubs.append(await reader.listen_prefs(self.hass, self._prefs_changed))
+        # « Ma maison » before the first reports: the stove's fuel and the water heater's first need may come from it.
+        self._unsubs.append(await home_sheet.async_follow(self.hass, self))
         # The meter's period (TIC), the inverters come from integrations that may publish their entities
         # after this one starts: looked for again once Home Assistant has started, and five minutes later.
         fired = []
@@ -405,7 +433,7 @@ class EnergyCoordinator:
         # once a day; at start, the two looks for a late extension). Only the reports below are made again
         # (audit of 9 Nov. 2026: each hour read the whole year again, 13 s on the lab).
         built_with = (prefs, kva, tuple(self.extras["channels"]), tuple(sorted(self.reference.items())),
-                      repr(self.settings.get("extensions")), repr(self.settings.get("stove_fuel")),
+                      repr(self.settings.get("extensions")), repr(self.stove_fuel()),
                       repr(sorted((self.settings.get("groups") or {}).items())))
         if full or self.home_raw is None or built_with != self._built_with or self.rows != before:
             raw = await self.hass.async_add_executor_job(
@@ -450,6 +478,8 @@ class EnergyCoordinator:
         await self.heater.async_forecast(now)
         self.heater.replan()
         self._read_heating_cost(now)
+        await self._keep_pellets(now)
+        self._label()
         self.data["pret"] = True
 
     async def _fetch_colours(self, now: datetime) -> None:
@@ -714,7 +744,8 @@ class EnergyCoordinator:
             "appareils_jour": cards.devices_today(home, today, self.device_names),
             # The hub (INTERFACE.md § 5.2): each device last month, and the last twelve months.
             "appareils_mois": hub.devices_month(home, report.month(home, self.contract, self.table, *hub.last_month(now, self.tz))),
-            "douze_mois": hub.twelve_months(home, self.contract, self.table, now),
+            "douze_mois": hub.twelve_months(home, self.contract, self.table, now, self.heater.meter()),
+            "annee_energie": self._year_energy(home, now),
             "pointe": cards.peak_today(hours_today, kva),
             # Advice « à froid » (engine/daily.py): habits and contract, with the euros a year at stake.
             "pistes": _with_devices(
@@ -959,6 +990,73 @@ class EnergyCoordinator:
         if reading is None:
             return None
         return live.Candidate("Onduleurs (OpenDTU)", [(reading, 1)], local=self.locality.get(reading.entity_id))
+
+    async def _keep_pellets(self, now: datetime) -> None:
+        """Each past day's pellets from Hestia Heating (its last 30 days), kept a year and a few days."""
+        today = now.astimezone(self.tz).date()
+        found = {}
+        for back in range(1, 31):
+            day = today - timedelta(days=back)
+            if day in self.pellets:
+                continue
+            cost = reader.heating_cost(self.hass, day)
+            if cost is not None and cost.get("granules_kg") is not None:
+                found[day] = cost["granules_kg"]
+        old = [d for d in self.pellets if (today - d).days > 400]
+        if found or old:
+            self.pellets.update(found)
+            for d in old:
+                del self.pellets[d]
+            await self.pellet_store.async_save({d.isoformat(): kg for d, kg in sorted(self.pellets.items())})
+
+    def _label(self) -> None:
+        """« L'étiquette de votre maison » (engine/label.py): the year's figures with « Ma maison » as it is now."""
+        self.data["etiquette"] = label.compute(self.data.get("annee_energie"), self.house)
+
+    def _year_energy(self, home, now: datetime) -> dict:
+        """The last twelve whole months as the label counts them (worker thread): the electricity bought, the devices the
+        DPE leaves out, the gas, the pellets (a stove of the Energy page in kWh, else Hestia Heating's days). A part not
+        known over the year is None; its presence says that it should be."""
+        local = now.astimezone(self.tz)
+        end = datetime(local.year, local.month, 1, tzinfo=self.tz)
+        start = datetime(local.year - 1, local.month, 1, tzinfo=self.tz)
+        span = (end - start).total_seconds() / 3600
+
+        def year(series):
+            if series is None:
+                return None, 0.0
+            t = stats.total(series, start, end)
+            known = t.hours - t.unknown_hours
+            return (t.kwh if known >= label.COVERED * span else None), known
+
+        bought, known = year(home.bought)
+        devices = 0.0
+        for meter in self.page.devices:
+            group = meter.group or hub.guess_group(meter.name or self.device_names.get(meter.stat), meter.stat)
+            reading = home.readings.get(meter.stat)
+            if group in label.OUTSIDE_DPE and not meter.included_in and reading is not None:
+                devices += stats.total(reading.series, start, end).kwh
+        gas, stove, gas_meters, stoves = 0.0, 0.0, False, False
+        for reading in home.of("gas"):
+            unit = self.gas_units.get(reading.meter.stat)
+            kwh, _ = year(reading.series)
+            is_stove = hub_view._stove(reading.meter, self)
+            per = 1.0 if unit == "kWh" else (None if is_stove else label.GAS_KWH_PER_M3) if unit == "m³" else None
+            value = None if kwh is None or per is None else kwh * per
+            if is_stove:
+                stoves = True
+                stove = None if stove is None or value is None else stove + value
+            else:
+                gas_meters = True
+                gas = None if gas is None or value is None else gas + value
+        days = [d for d in self.pellets if start.date() <= d < end.date()]
+        ledger = (sum(self.pellets[d] for d in days) * label.PELLETS_KWH_PER_KG
+                  if len(days) >= label.COVERED * (end.date() - start.date()).days else None)
+        pellets = stove if stoves and stove is not None else ledger
+        return {"electricite_kwh": bought, "mois_connus": int(known // 730), "appareils_kwh": round(devices, 1),
+                "gaz": gas_meters, "gaz_kwh": gas if gas_meters else 0.0, "poele": stoves,
+                "granules_kwh": pellets, "chauffage_present": bool(self.data.get("cout_chauffage")),
+                "du": start.date().isoformat(), "au": (end - timedelta(days=1)).date().isoformat()}
 
     def _read_heating_cost(self, now: datetime) -> None:
         """The heating's cost as Hestia Heating counts it (1.0.1b1, « un seul coût » : shown as it is, never counted a

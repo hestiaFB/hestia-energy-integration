@@ -53,6 +53,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry) -> dict
         "en_echec": c._failed,
         "statistiques": _series(c.rows),
         "chauffe_eau": {"trouve": heater.found(), "mode": heater.mode},
+        # « Ma maison »: which answers Énergie takes from it (not the answers), and the stove's fuel it ends with.
+        "maison": sorted(getattr(c, "house", None) or {}), "poele_brule": c.stove_fuel(),
         "pret": bool(c.data.get("pret")),
         "parties": sorted(c.data),
     }

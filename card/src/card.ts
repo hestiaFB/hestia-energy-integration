@@ -45,7 +45,7 @@ type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolea
  appareils_jour?:{appareils:{nom:string;kwh:number;euros:number|null}[];mesure_kwh:number;maison_kwh:number;sans_prise_kwh:number|null;prix_moyen:number|null}|null;
  pointe?:{h:number;kw:number;part:number|null}|null;
  chauffage?:{etat:string};
- usage?:Usage|null;chauffe_eau?:Heater|null;cout_chauffage?:HeatCost|null;gaz?:Gas|null};
+ usage?:Usage|null;chauffe_eau?:Heater|null;cout_chauffage?:HeatCost|null;gaz?:Gas|null;etiquette?:Label|null};
 /** The gas of the Energy page (1.0.1b7, engine/gas.py): what the home burns and what it costs, never what for. */
 type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;euros:number|null;gaz_euros:number|null;abonnement_euros:number|null;fin_de_mois:number|null};
  jours:{jour:string;q:number|null}[];plus_gros:{jour:string;q:number;euros:number|null}|null;q_par_jour:number|null};
@@ -68,7 +68,11 @@ type Usage={jours:number;part_hc:number;seuil_hc:number|null;part_hc_chauffe_eau
  puissance?:{kva:number;jours:number;pointe_w:number;plus_bas:{kva:number;jours_au_dessus:number;euros_an:number|null}}|null};
 type Config={type:string;card?:string;name?:string};
 
-const RUBRICS=['soleil','chauffage','veille','eau','gaz','appareils','pointe','contrat','chauffe_eau'] as const;
+const RUBRICS=['soleil','chauffage','veille','eau','gaz','appareils','pointe','contrat','chauffe_eau','etiquette'] as const;
+/** « L’étiquette de votre maison » (1.1.0b1, engine/label.py): the year on the DPE’s scale. A card of its own only. */
+type Label={pret:boolean;lettre?:string;kwh_m2?:number;suivante?:{lettre:string;ecart:number}|null;surface?:number;
+ maison?:{kwh_m2:number;lettre:string};epoque:{lettres:string[];texte:string}|null;dpe:string|null;manque?:{id:string;titre:string;texte:string}};
+const SCALE:[string,number|null,string][]=[['A',70,'#009c6d'],['B',110,'#52b153'],['C',180,'#9cc23c'],['D',250,'#f2d51a'],['E',330,'#f0a92a'],['F',420,'#e8742e'],['G',null,'#d6261e']];
 /** Advice « à froid » (maquette des cartes 3): a gesture, why, and the euros at stake a year or a winter. */
 /** « Pour économiser », noté (engine/coach.py, 1.0.2b1): one period, its mark on Hestia Confort's scale, its tiles and devices. */
 type Span='jour'|'semaine'|'mois';
@@ -741,6 +745,7 @@ class HestiaEnergyCard extends LitElement {
    case 'appareils':return this._devices(v,over);
    case 'pointe':return this._peak(v,over);
    case 'chauffe_eau':return this._heater(v,over);
+   case 'etiquette':return this._label(v,over);
    default:return this._contract(v,over);
   }
  }
@@ -795,6 +800,19 @@ class HestiaEnergyCard extends LitElement {
    <div class="encs">${days}${who}${won}</div>`;
  }
 
+ /** The home’s label (maquette validée le 3 déc. 2026): the letter as an arrow, its kWh/m², how far the better letter is,
+     the period’s usual letters and the real DPE; the scale below, this letter drawn larger. */
+ private _label(v:View,over:boolean){
+  const e=v.etiquette,head={ic:'home',c:'--nw-home',subject:'Étiquette',period:'les 12 derniers mois',over};
+  if(!e||!e.pret||!e.lettre||e.kwh_m2==null)return this._ans({...head,msg:e?.manque?.titre??'Pas encore d’étiquette',why:e?.manque?.texte??'Elle se calcule avec la surface chauffée de Ma maison et un an de mesures.'});
+  const color=SCALE.find(x=>x[0]===e.lettre)?.[2]??'#888';
+  return html`${this._ans({...head,val:String(e.kwh_m2),unit:'kWh/m²',cap:'par an, sur l’échelle du DPE',
+    why:html`En <b>${e.lettre}</b>${e.suivante?html`, à <b>${e.suivante.ecart} kWh/m²</b> du ${e.suivante.lettre}`:nothing}.${e.epoque?` ${e.epoque.texte}`:''}${e.dpe?` Votre DPE officiel : ${e.dpe}.`:''}`})}
+   <div class="lbl-row"><span class="lbl-arrow" style=${`background:${color}`}>${e.lettre}</span>
+    <div class="lbl-scale" aria-hidden="true">${SCALE.map(([l,,c])=>html`<i class=${l===e.lettre?'on':''} style=${`background:${c}`}></i>`)}</div></div>
+   ${e.maison&&e.maison.kwh_m2!==e.kwh_m2?html`<p class="lbl-foot">Toute la maison, cuisine, linge et écrans compris : ${e.maison.kwh_m2} kWh/m² (${e.maison.lettre}). Votre consommation réelle, pas un DPE.</p>`
+    :html`<p class="lbl-foot">Votre consommation réelle, posée sur l’échelle du DPE : ce n’est pas un DPE.</p>`}`;
+ }
  private _night(v:View,over:boolean){
   const w=v.veille,hist=v.veille_historique??[],head={ic:'moon',c:'--nw-watch',subject:'Veille',over};
   if(!w)return this._ans({...head,period:'les dernières nuits',msg:'La veille n\'est pas encore connue',why:'Il faut deux semaines de nuits mesurées heure par heure.'});

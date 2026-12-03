@@ -17,6 +17,7 @@ Une seule carte, **Hestia Énergie**, en plusieurs formats. Chacun répond à un
 | **Pointe** | La plus forte puissance prise aujourd’hui, face à votre abonnement. |
 | **Contrat** | Vos heures creuses et vos prix ce mois-ci, et ce qu’aurait coûté l’option Base. |
 | **Gaz** | Les m³ (ou les kWh) et les euros du mois, abonnement compris, jour par jour. Voir [ci-dessous](#les-cartes-de-détail). |
+| **Étiquette** | La maison sur l’échelle du DPE (A à G), sur les 12 derniers mois : sa vraie consommation par m² chauffé, l’époque et votre DPE officiel à côté. Seulement dans ce format, pas dans la carte complète. Voir [le panneau](panneau.md). |
 | **Chauffe-eau** | Le chauffe-eau piloté : sa réserve, son plan des prochaines heures, ses chauffes et ce qu’elles ont coûté. Voir [le chauffe-eau](chauffe-eau.md). |
 
 ## La carte complète
@@ -57,7 +58,7 @@ type: custom:hestia-energy-card
 card: tuile
 ```
 
-`card` vaut `complete`, `tuile`, `conseils`, `soleil`, `chauffage`, `veille`, `eau`, `gaz`, `appareils`, `pointe`, `contrat` ou `chauffe_eau`. `name` (facultatif) change le titre.
+`card` vaut `complete`, `tuile`, `conseils`, `soleil`, `chauffage`, `veille`, `eau`, `gaz`, `appareils`, `pointe`, `contrat`, `chauffe_eau` ou `etiquette`. `name` (facultatif) change le titre.
 
 ## Les couleurs
 
