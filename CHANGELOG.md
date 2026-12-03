@@ -1,3 +1,11 @@
+## 1.0.3b3 — La réserve du chauffe-eau en eau chaude
+
+### Corrections
+
+- **La réserve du chauffe-eau compte l’eau chaude, pas l’eau tiède.** 0 % veut dire maintenant « l’eau sort tiède au robinet », et non « le ballon est à la température de l’eau froide ». Un ballon de 200 litres à 65 °C garde environ 7 kWh d’eau chaude sur ses 11,6 : la réserve disait encore 55 % quand l’eau sortait tiède. Le minimum à garder (30 % par défaut) se compte sur cette eau chaude, donc la chauffe arrive avant l’eau tiède. Seulement quand la contenance du ballon est réglée ; sinon, rien ne change.
+- **La température du thermostat se règle sans sonde**, dans la page Chauffe-eau. Avec la contenance, elle dit combien d’eau chaude le ballon garde (60 °C si elle est laissée vide).
+- **Le plein de la nuit prochaine se prévoit dès le matin.** Avant, après un plein de nuit, le plan ajoutait ou retirait toutes les 5 minutes une petite chauffe le lendemain matin, en pleine plage d’eau chaude, et « Prochaine chauffe » changeait sans cesse.
+
 ## 1.0.3b2 — La pompe à chaleur n'est plus une veille
 
 ### Corrections

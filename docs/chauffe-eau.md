@@ -57,6 +57,8 @@ Les autres règles :
 
 Hestia estime l’eau chaude qui reste, en kWh et en pourcentage : la chauffe la remplit, les douches et les pertes la vident. Le besoin de chaque jour (semaine et week-end) s’apprend sur les 4 dernières semaines de mesures du chauffe-eau : c’est une journée **chargée**, celle que 8 jours sur 10 ne dépassent pas (une journée moyenne laissait le ballon vide un soir sur deux).
 
+Depuis la 1.0.3b3, la réserve compte **l’eau chaude** : 0 %, c’est l’eau qui sort tiède au robinet (le ballon en moyenne vers 35 °C), pas l’eau froide. Un ballon de 200 litres réglé à 65 °C garde environ 11,6 kWh au-dessus de l’eau froide, mais seulement 7 kWh d’eau chaude. Le minimum à garder se compte sur cette eau chaude. Il faut pour ça la contenance du ballon (sur sa plaque) et la température de son thermostat (page Chauffe-eau ; 60 °C si elle est laissée vide). Sans contenance, la réserve se compte comme avant.
+
 Depuis la 1.0.3b1, le besoin se lit aussi **entre deux coupures du thermostat** : ce qui a été chauffé pour revenir au plein, c’est ce que la maison a tiré entre les deux. Hestia garde le plus grand des deux besoins. Et tant qu’elle lit le chauffe-eau sur sa prise, l’estimation ne dit jamais « plein » avant la coupure (elle s’arrête à 97 %) : le 29 novembre, l’estimation disait 100 % une minute avant la vraie coupure, Hestia avait arrêté, et la coupure n’avait jamais été vue.
 
 Sans sonde, c’est une **estimation** : Hestia ne voit pas l’eau tirée, seulement ce que le chauffe-eau consomme pour la réchauffer. Le minimum à garder (30 % par défaut) est une marge sur cette estimation.

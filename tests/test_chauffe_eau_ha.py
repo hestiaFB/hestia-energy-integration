@@ -363,5 +363,19 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
             self.assertIn(key, found)
         self.assertEqual(len(found["passe"]), 48)
 
+    async def test_the_reserve_counts_hot_water(self):
+        """1.0.3b3: 200 L at 65 °C hold 11,6 kWh above the cold water, 7 of it as hot water."""
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique", "litres": 200, "consigne": 65}})
+        h = c.heater
+        h.tank.kwh = 11.63 - 3.5
+        h.replan()
+        c._update_live()
+        found = c.data["chauffe_eau"]
+        self.assertAlmostEqual(found["capacite_totale_kwh"], 11.63, places=1)
+        self.assertAlmostEqual(found["capacite_kwh"], 6.98, places=1)
+        self.assertEqual(found["reserve"], 50)
+        self.assertAlmostEqual(found["reserve_kwh"], 3.5, places=1)
+        self.assertEqual(found["consigne"], 65)
+
 if __name__ == "__main__":
     unittest.main()

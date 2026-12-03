@@ -895,7 +895,7 @@ class HestiaEnergyCard extends LitElement {
   const own=w.simulation&&w.reserve_reelle!=null,shown=own?w.reserve_reelle!:w.reserve,shownKwh=own?w.reserve_reelle_kwh:w.reserve_kwh;
   const est=w.sonde?'':', estimée';
   const fullW=fullAgo==null?'':fullAgo<1?`. Plein il y a ${Math.max(1,Math.round(fullAgo*60))} min`:`. Plein il y a ${ago(fullAgo)}`;
-  return html`${this._ans({...head,pill,val:shown!=null?String(shown):'—',unit:'%',cap:`d'eau chaude ${own?'dans votre ballon':'en réserve'}${est}${shownKwh!=null?`, ${kwh(shownKwh)} kWh sur ${kwh(w.capacite_kwh)}`:''}${fullW}`,
+  return html`${this._ans({...head,pill,val:shown!=null?String(shown):'—',unit:'%',cap:`d'eau chaude ${own?'dans votre ballon':'en réserve'}${est}${shownKwh!=null?`, ${kwh(shownKwh)} kWh sur ${kwh(w.capacite_kwh)} avant l'eau tiède`:''}${fullW}`,
    why:own?html`${w.phrase} <span class="ans-n">Le plan part du ballon qu’aurait Hestia en le pilotant : ${w.reserve??'—'} %.</span>`:w.phrase})}
    <div class="encs">${plan}${next}${review}${settings}</div>`;
  }

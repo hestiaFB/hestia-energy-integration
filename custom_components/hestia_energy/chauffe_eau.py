@@ -67,6 +67,7 @@ class WaterHeater:
         self._sun_ok_since: datetime | None = None
         self._sun_low_since: datetime | None = None
         self._sun_on = False
+        self._tepid = 0.0
         # What happened, by quarter hour (UTC start, ISO): reserve %, heated kWh, of it in the sun, sun to spare kWh,
         # hours counted, off-peak (the card's last 24 hours, 1.0.3b1).
         self.past: dict[str, list] = {}
@@ -232,6 +233,8 @@ class WaterHeater:
         power_kw = (s.get("puissance_w") or 0) / 1000 or learned.power_kw or DEFAULT_POWER_KW
         setpoint = float(s.get("consigne") or 60)
         capacity = wh.capacity_kwh(s.get("litres"), setpoint, learned)
+        # 1.0.3b3: the reserve counts hot water; under `tepid` the tank's water reads tepid at the tap.
+        self._tepid = wh.tepid_kwh(s.get("litres"), capacity, setpoint)
         times = wh.parse_ranges(s.get("heures"))
         away = mode == wh.AWAY
         local = now.astimezone(tz)
@@ -299,7 +302,7 @@ class WaterHeater:
         bought = live.get("achat_w")
         near_breaker = bool(kva and bought is not None and bought >= NEAR_BREAKER * kva * 1000)
         hygiene_due = self.tank.full_at is None or now - self.tank.full_at >= timedelta(days=wh.HYGIENE_DAYS)
-        min_kwh = 0.0 if away else capacity * float(s.get("reserve_min") or 0.3)
+        min_kwh = 0.0 if away else self._tepid + (capacity - self._tepid) * float(s.get("reserve_min") or 0.3)
 
         if self.plan is None or self._planned_at is None or now - self._planned_at >= REPLAN or mode != self._mode_planned:
             began = time.perf_counter()
@@ -372,7 +375,7 @@ class WaterHeater:
         heat_kw = heater_w / 1000 if heater_w is not None else (power_kw if self.on else 0.0)
         sun_kw = max(0.0, spare or 0.0)
         tank = self.tank if self.mode != wh.SIMULATION or self.real.kwh is None else self.real
-        pct = None if tank.kwh is None else round(tank.kwh / capacity * 100)
+        pct = wh.hot_pct(tank.kwh, capacity, self._tepid)
         entry = self.past.setdefault(key, [pct, 0.0, 0.0, 0.0, 0.0, 1 if self._offpeak(now) else 0])
         entry[0] = pct
         entry[1] = round(entry[1] + heat_kw * hours, 4)
@@ -554,7 +557,8 @@ class WaterHeater:
         runs = plan.runs() if plan else []
         current = runs[0] if runs and plan.on and plan.on[0] else None
         following = next((r for r in runs if r is not current), None)
-        pct = None if self.tank.kwh is None else round(self.tank.kwh / capacity * 100)
+        tepid = self._tepid
+        pct = wh.hot_pct(self.tank.kwh, capacity, tepid)
         panels = bool(self.c.page and self.c.page.solar)
         sentence = wh.say(plan, now, tz, full, panels, self._clouds, mode, "delestage" if near_breaker else None) if plan else ""
         if reason == "boost":
@@ -570,7 +574,7 @@ class WaterHeater:
                 slot = plan.slots[i]
                 on = plan.on[i] or (i + 1 < len(plan.on) and plan.on[i + 1])
                 src = plan.source[i] or (plan.source[i + 1] if i + 1 < len(plan.source) else None)
-                curve.append([slot.start.isoformat(), round(max(0.0, plan.reserve[i]) / capacity * 100),
+                curve.append([slot.start.isoformat(), wh.hot_pct(plan.reserve[i], capacity, tepid),
                               round(slot.sun_forecast_kw, 2), None if slot.price is None else round(slot.price, 4),
                               1 if slot.offpeak else 0, src if on else None])
         followed = self.real if mode == wh.SIMULATION and self.real.kwh is not None else self.tank
@@ -589,14 +593,15 @@ class WaterHeater:
             "mode": mode, "simulation": mode == wh.SIMULATION, "chauffer": self.on, "raison": reason, "phrase": sentence,
             "jusqu_a": current["fin"] if current and self.on else None,
             "prochaine_chauffe": following["debut"] if following else (current["debut"] if current and not self.on else None),
-            "reserve": pct, "reserve_kwh": None if self.tank.kwh is None else round(self.tank.kwh, 2),
+            "reserve": pct, "reserve_kwh": None if self.tank.kwh is None else round(max(0.0, self.tank.kwh - tepid), 2),
             "force_jusqu_a": self._boost_until.isoformat() if self._boost_until else None,
             "apprentissage": learning,
             # Simulation: the household's own tank (the plan's is `reserve`); None when Hestia drives the heater.
-            "reserve_reelle": None if mode != wh.SIMULATION or self.real.kwh is None else round(self.real.kwh / capacity * 100),
-            "reserve_reelle_kwh": None if mode != wh.SIMULATION or self.real.kwh is None else round(self.real.kwh, 2),
+            "reserve_reelle": None if mode != wh.SIMULATION or self.real.kwh is None else wh.hot_pct(self.real.kwh, capacity, tepid),
+            "reserve_reelle_kwh": None if mode != wh.SIMULATION or self.real.kwh is None else round(max(0.0, self.real.kwh - tepid), 2),
             "sonde": bool(self.settings.get("sonde")),
-            "capacite_kwh": round(capacity, 2), "puissance_kw": round(power_kw, 2),
+            "capacite_kwh": round(capacity - tepid, 2), "capacite_totale_kwh": round(capacity, 2),
+            "consigne": float(self.settings.get("consigne") or 60), "puissance_kw": round(power_kw, 2),
             "besoin_kwh": round(learned.need(now.astimezone(tz).date()) or DEFAULT_NEED_KWH, 1),
             "plan": runs[:8], "kwh_prevus": round(plan.kwh, 2) if plan else None, "cout_prevu": round(plan.euros, 2) if plan else None,
             "manque_a": plan.short_at.isoformat() if plan and plan.short_at else None,

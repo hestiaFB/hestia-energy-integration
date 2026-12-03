@@ -42,7 +42,7 @@ type Settings={reglages:Record<string,unknown>;trouve:{option:Found<string>;offp
  margin:Found<number>;sac_kg:number|null;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
 
 const REPO='https://github.com/hestiaFB/hestia-energy-integration';
-const VERSION='1.0.3b2';
+const VERSION='1.0.3b3';
 const BLUEPRINT='https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url='+encodeURIComponent(REPO+'/blob/main/blueprints/automation/hestia_energy/piloter_chauffe_eau.yaml');
 const HEATER_MODES:[string,string,string][]=[['simulation','Simulation','Hestia montre ce qu’il ferait. Votre automatisation ne touche pas au chauffe-eau.'],
  ['apprentissage','Apprentissage','Chauffe en heures creuses, comme avant, le temps que Hestia apprenne le ballon (une semaine, et un plein vu). Il dit quand passer en Automatique.'],
@@ -427,7 +427,8 @@ export class HestiaEnergySetup extends LitElement {
     listRow({label:'Sa contenance',control:true,value:numIn('litres','Sa contenance','litres',10,'200')}),
     listRow({label:'Sa puissance',control:true,sub:w?.puissance_kw?`Mesurée : ${num(w.puissance_kw*1000)} W.`:undefined,value:numIn('puissance_w','Sa puissance','W',100,w?.puissance_kw?String(Math.round(w.puissance_kw*1000)):'2400')}),
     listRow({label:'Une sonde de température',control:true,sub:'Facultative : avec elle, la réserve est mesurée au lieu d’être estimée.',value:pick('sonde','Une sonde de température',probes)}),
-    ...(s.sonde?[listRow({label:'Sa température de consigne',control:true,value:numIn('consigne','Sa température de consigne','°C',1,'60')})]:[]),
+    // 1.0.3b3: without a probe too, it says how much hot water the tank holds (60 °C when left empty).
+    listRow({label:'La température de son thermostat',control:true,sub:'Celle du bouton sous son capot : environ 65 °C presque au maximum, 55 °C au milieu. Avec la contenance, elle dit combien d’eau chaude le ballon garde.',value:numIn('consigne','La température de son thermostat','°C',1,'60')}),
    ],{help:'Laissés vides, la puissance et le besoin s’apprennent sur les 4 dernières semaines de mesures.'})}
    ${listSection('L’eau chaude',[
     // Ranges (Frank, 26 Nov. 2026): when the household draws is never exact. The tank is hot from the start of each.
@@ -436,7 +437,7 @@ export class HestiaEnergySetup extends LitElement {
      value:html`<span class="hc">${hours.map((_,i)=>html`<span>${hourIn(i,0)}<span class="nk-unit">à</span>${hourIn(i,1)}
       ${hours.length>1?html`<button type="button" class="nk-reset-s" @click=${()=>{const l=[...hours];l.splice(i,1);setHours(l);}}>Retirer</button>`:nothing}</span>`)}</span>`}),
     ...(hours.length<6?[listRow({label:'Ajouter une plage',go:()=>setHours([...hours,['12:00','14:00']])})]:[]),
-    listRow({label:'Garder au moins',control:true,sub:'La réserve sous laquelle Hestia chauffe tout de suite, même en heures pleines.',
+    listRow({label:'Garder au moins',control:true,sub:'La réserve d’eau chaude sous laquelle Hestia chauffe tout de suite, même en heures pleines. 0 %, c’est l’eau tiède au robinet.',
      value:html`<select aria-label="Garder au moins" @change=${(e:Event)=>this.setHeater('reserve_min',Number((e.target as HTMLSelectElement).value)/100)}>${[10,20,30,40,50,60].map(v=>html`<option value=${v} ?selected=${Math.round((s.reserve_min??0.3)*100)===v}>${v} %</option>`)}</select>`}),
     listRow({label:'Démarrages par jour, au plus',control:true,sub:'Pour ménager la résistance et le relais de la prise.',
      value:html`<select aria-label="Démarrages par jour" @change=${(e:Event)=>this.setHeater('demarrages',Number((e.target as HTMLSelectElement).value))}>${[1,2,3,4,5,6,8].map(v=>html`<option value=${v} ?selected=${(s.demarrages??4)===v}>${v}</option>`)}</select>`}),
