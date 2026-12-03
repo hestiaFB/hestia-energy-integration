@@ -22,12 +22,12 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import hub_view, reader
+from . import home_sheet, hub_view, reader
 from .chauffe_eau import WaterHeater
 from .const import DOMAIN
 from .engine import battery as engine_battery
 from .engine import water_heater as engine_heater
-from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, hub, solar, home as engine_home, live, phrases, report, sources, stats, tariff
+from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, house, hub, solar, home as engine_home, live, phrases, report, sources, stats, tariff
 from .engine.rows import Rows, merge as merge_rows
 
 _LOGGER = logging.getLogger(__name__)
@@ -152,6 +152,8 @@ class EnergyCoordinator:
         self._cold_asked: dict[date, date] = {}
         # The water heater driven by Hestia (1.0.1b1): its plan, its reserve, its « Chauffe-eau : chauffer ».
         self.heater = WaterHeater(self)
+        # What Énergie takes of « Ma maison » (1.1.0b1, engine/house.py): {} until read, or without the sheet.
+        self.house: dict = {}
 
     # --- life ---------------------------------------------------------------------------------------------------
 
@@ -184,6 +186,22 @@ class EnergyCoordinator:
                           "contrat": {"option": self.settings.get("option") or ("hphc" if {"hp", "hc"} <= periods
                                                                                 else "base" if self.page.imports else None)}})
 
+    def stove_fuel(self) -> str | None:
+        """What a stove declared as gas burns: said in Sources, else on « Ma maison », else None."""
+        return house.stove_fuel(self.settings.get("stove_fuel"), self.house)
+
+    @callback
+    def take_house(self, found: dict) -> None:
+        """« Ma maison » read again: the reports follow only when the stove's fuel changed (the gas counted differs);
+        the water heater plans again with its first need; the hub reads the rest at its next page."""
+        if found == self.house:
+            return
+        fuel = self.stove_fuel()
+        self.house = found
+        self.heater.replan()
+        if self.data.get("pret") and self.stove_fuel() != fuel:
+            self._background(self.async_refresh(full=False), f"{DOMAIN}_home_sheet")
+
     def _background(self, coro, name: str) -> None:
         """A task that ends with the entry: unloaded, nothing of it goes on (no live listener set again afterwards)."""
         if self._stopped:
@@ -193,6 +211,8 @@ class EnergyCoordinator:
 
     async def async_start(self) -> None:
         self._unsubs.append(await reader.listen_prefs(self.hass, self._prefs_changed))
+        # « Ma maison » before the first reports: the stove's fuel and the water heater's first need may come from it.
+        self._unsubs.append(await home_sheet.async_follow(self.hass, self))
         # The meter's period (TIC), the inverters come from integrations that may publish their entities
         # after this one starts: looked for again once Home Assistant has started, and five minutes later.
         fired = []
@@ -405,7 +425,7 @@ class EnergyCoordinator:
         # once a day; at start, the two looks for a late extension). Only the reports below are made again
         # (audit of 9 Nov. 2026: each hour read the whole year again, 13 s on the lab).
         built_with = (prefs, kva, tuple(self.extras["channels"]), tuple(sorted(self.reference.items())),
-                      repr(self.settings.get("extensions")), repr(self.settings.get("stove_fuel")),
+                      repr(self.settings.get("extensions")), repr(self.stove_fuel()),
                       repr(sorted((self.settings.get("groups") or {}).items())))
         if full or self.home_raw is None or built_with != self._built_with or self.rows != before:
             raw = await self.hass.async_add_executor_job(
@@ -714,7 +734,7 @@ class EnergyCoordinator:
             "appareils_jour": cards.devices_today(home, today, self.device_names),
             # The hub (INTERFACE.md § 5.2): each device last month, and the last twelve months.
             "appareils_mois": hub.devices_month(home, report.month(home, self.contract, self.table, *hub.last_month(now, self.tz))),
-            "douze_mois": hub.twelve_months(home, self.contract, self.table, now),
+            "douze_mois": hub.twelve_months(home, self.contract, self.table, now, self.heater.meter()),
             "pointe": cards.peak_today(hours_today, kva),
             # Advice « à froid » (engine/daily.py): habits and contract, with the euros a year at stake.
             "pistes": _with_devices(

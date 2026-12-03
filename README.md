@@ -82,6 +82,8 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Én
 - **Appareils**, **Extensions**, **À propos**.
 - **Réglages** : le contrat (Base, heures creuses ou Tempo), les plages d’heures creuses, la puissance, les prix, l’eau, le gaz, les notifications.
 
+**Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Énergie y prend le nombre d’habitants, la surface chauffée, l’eau chaude et le chauffage : les chiffres par personne et par m² du Bilan, le premier besoin du chauffe-eau, et la réponse pour un poêle déclaré en gaz. Ce que vous dites dans Énergie passe toujours en premier.
+
 Les tarifs réglementés d’EDF (Tarif Bleu) sont dans l’intégration, depuis 2012 : chaque jour passé est compté au prix de son époque. Une autre offre ? Recopiez les prix de votre facture. Un prix inconnu reste inconnu : Énergie n’invente jamais un euro. [L’onglet Énergie en détail](docs/panneau.md) · [Le contrat et les prix](docs/contrat.md).
 
 ## La carte

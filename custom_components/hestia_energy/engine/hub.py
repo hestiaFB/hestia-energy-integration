@@ -54,8 +54,9 @@ def devices_month(home: Home, period: report.Period) -> dict | None:
             "part": round(measured / used * 100) if used > 0 else None, "appareils": out}
 
 
-def twelve_months(home: Home, contract, table: dict, now: datetime) -> dict | None:
-    """The last twelve whole months, subscription included (the overview's figure without panels, H2)."""
+def twelve_months(home: Home, contract, table: dict, now: datetime, heater=None) -> dict | None:
+    """The last twelve whole months, subscription included (the overview's figure without panels, H2), and what the
+    water heater of the Energy page took of them (`heater`, its meter: Bilan's « Votre maison », 1.1.0b1)."""
     local = now.astimezone(home.tz)
     end = datetime(local.year, local.month, 1, tzinfo=home.tz)
     start = datetime(local.year - 1, local.month, 1, tzinfo=home.tz)
@@ -65,7 +66,18 @@ def twelve_months(home: Home, contract, table: dict, now: datetime) -> dict | No
     return {"euros": None if whole.eur is None else round(whole.eur, 2), "kwh": round(whole.used_kwh),
             "du": start.date().isoformat(), "au": (end - timedelta(days=1)).date().isoformat(),
             "soleil_couvre": None if whole.sun_cover is None else round(whole.sun_cover * 100),
-            "revendu_euros": None if whole.sent_eur is None else round(whole.sent_eur, 2)}
+            "revendu_euros": None if whole.sent_eur is None else round(whole.sent_eur, 2),
+            "chauffe_eau_kwh": _heater_kwh(home, heater, start, end)}
+
+
+def _heater_kwh(home: Home, heater, start: datetime, end: datetime) -> float | None:
+    """The water heater's kWh between two instants; None without it, or with too few hours known to say a year."""
+    reading = home.readings.get(heater.stat) if heater is not None else None
+    if reading is None:
+        return None
+    t = stats.total(reading.series, start, end)
+    hours = (end - start).total_seconds() / 3600
+    return round(t.kwh, 1) if t.hours - t.unknown_hours >= 0.9 * hours else None
 
 
 # --- The findings, each where it belongs (H6) -------------------------------------------------------------------

@@ -8,7 +8,7 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Én
 - **Chauffe-eau** : le plan de chauffe, le mode (Simulation par défaut), les réglages du chauffe-eau, le blueprint à importer, et ce qu’il a coûté chaque jour. Voir [le chauffe-eau](chauffe-eau.md). Cette page n’apparaît qu’avec un chauffe-eau (on y arrive aussi par Réglages).
 - **Réglages** : le contrat, les prix, l’eau, le gaz (prix du kWh, abonnement par mois CTA comprise, kWh dans un m³), les notifications. Chaque valeur est pré-remplie, avec **Rétablir**.
 - **Extensions** : une ligne et un interrupteur par extension.
-- **Bilan** : les euros depuis le 1er, la prévision du mois, les derniers bilans, puis les 12 derniers mois en euros, le soleil et la revente, le chauffage, l’eau et le gaz (le mois, la fin du mois prévue, les 12 derniers mois, abonnement compris).
+- **Bilan** : les euros depuis le 1er, la prévision du mois, les derniers bilans, puis les 12 derniers mois en euros, le soleil et la revente, le chauffage, l’eau et le gaz (le mois, la fin du mois prévue, les 12 derniers mois, abonnement compris). « Votre maison » y donne les 12 derniers mois par personne et par m² chauffé, d’après Ma maison (panneau Hestia), et la part de l’eau chaude quand le chauffe-eau est mesuré depuis un an.
 - **À propos** : les versions, la date des tarifs, les liens.
 
 ## Les notifications

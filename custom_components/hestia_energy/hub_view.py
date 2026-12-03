@@ -11,7 +11,7 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.util import dt as dt_util
 
 from . import reader
-from .engine import gas as engine_gas, hub, phrases, sources, tariff
+from .engine import gas as engine_gas, house, hub, phrases, sources, tariff
 
 # The extensions (H8): the other bricks first, then by theme. [key, group, name, what it brings, what happens without it
 # (said without « Sans elle / Sans lui » : the page gives the title, Frank 9 Nov. 2026), link]
@@ -86,11 +86,26 @@ def _eur(value: float | None) -> str | None:
     return f"{phrases.number(value, 2 if abs(value) < 100 else 0)} €"
 
 
-def _stove(meter, c) -> bool:
-    """A « gas » source of the page that is really the stove (D6), unless the household said it is gas."""
-    if c.settings.get("stove_fuel") == "gas":
-        return False
+def _house(c) -> dict:
+    """What Énergie took of « Ma maison » (engine/house.py)."""
+    return getattr(c, "house", None) or {}
+
+
+def _fuel(c) -> str | None:
+    """What a stove declared as gas burns: said in Sources, else on « Ma maison » (1.1.0b1), else None."""
+    return house.stove_fuel(c.settings.get("stove_fuel"), _house(c))
+
+
+def _named_stove(meter) -> bool:
     return bool(sources._STOVE.search(sources._plain(f"{meter.name} {meter.stat}")))
+
+
+def _stove(meter, c) -> bool:
+    """A « gas » source of the page that is really the stove (D6), unless the household said it is gas (in Sources, or
+    a gas boiler and no stove on « Ma maison »)."""
+    if _fuel(c) == "gas":
+        return False
+    return _named_stove(meter)
 
 
 def source_of(meter, c) -> str:
@@ -127,7 +142,7 @@ def pending(c, findings: list[dict]) -> list[dict]:
     """The findings the household still has to mend, as « À régler » lists them: not a live power without statistics
     (see mend), not the stove declared in gas once the household said what it burns (prod, 19 Nov. 2026: both kept
     « Un capteur ne répond plus » on the card and « Donnée douteuse » on for good)."""
-    answered = c.settings.get("stove_fuel") is not None
+    answered = _fuel(c) is not None
     return [f for f in findings if mend(f, c.page) and not (f["id"] == "p_fausse_source" and answered)]
 
 
@@ -178,7 +193,7 @@ def todos(hass, c) -> list[dict]:
         stat = hub.owner(f, page) or ""
         values = f.get("valeurs") or {}
         if f["id"] == "p_fausse_source":
-            if c.settings.get("stove_fuel") is None and "poele" not in seen:
+            if _fuel(c) is None and "poele" not in seen:
                 seen.add("poele")
                 out.append({"titre": "Le poêle est déclaré en gaz", "texte": "Dans la page Énergie. Ce sont des granulés ?",
                             "page": "sources/poele"})
@@ -226,9 +241,16 @@ def better(hass, c, devices: list[dict]) -> list[dict]:
     if level is not None and not level.live:
         out.append({"titre": "Voir la maison en direct", "page": "extensions/tic",
                     "texte": "Un module sur la prise du Linky : le prix de l’heure, la pointe, le bon moment pour une machine."})
+    water = house.hot_water(_house(c))
     if level is not None and not level.devices:
         out.append({"titre": "Mesurer un premier appareil", "page": "appareils",
-                    "texte": "Une prise mesurée sur le frigo ou le chauffe-eau dirait d’où vient la veille."})
+                    "texte": "Une prise mesurée sur le frigo " + ("ou le congélateur" if water == "autre" else "ou le chauffe-eau")
+                             + " dirait d’où vient la veille."})
+    if water == "electrique" and not c.heater.found():
+        # « Ma maison » says a tank on electricity, and the Energy page has none (1.1.0b1).
+        out.append({"titre": "Mesurer le chauffe-eau", "page": "chauffe-eau",
+                    "texte": "Votre eau chaude vient d’un ballon électrique (Ma maison). Mesuré, Hestia peut le chauffer "
+                             "au soleil ou en heures creuses."})
     nameless = [d for d in devices if d["sans_nom"]]
     if nameless:
         n = len(nameless)
@@ -363,14 +385,16 @@ def build_sources(hass, c) -> list[dict]:
     # their price are Hestia Heating's (1.0.5).
     stove = [m for m in page.gas if _stove(m, c)]
     if stove:
-        declared = c.settings.get("stove_fuel") is None and any(f["id"] == "p_fausse_source" for f in findings)
+        declared = _fuel(c) is None and any(f["id"] == "p_fausse_source" for f in findings)
         origin = [_origin(m, "Page Énergie · en gaz", "", hass) for m in stove]
         add("poele", "Chaleur", "Poêle à granulés", "Compté par Hestia Chauffage, pas comme du gaz.", stove, origin, [],
-            gaz_declare=True, sous="Déclaré en gaz dans la page Énergie." if declared else None)
+            gaz_declare=True, sous="Déclaré en gaz dans la page Énergie." if declared else None,
+            fiche=None if c.settings.get("stove_fuel") else _fuel(c))
     gas = [m for m in page.gas if m not in stove]
     if gas:
         add("gaz", "Chaleur", "Gaz", "Le gaz consommé par la maison.", gas,
-            [_origin(m, "Page Énergie", "", hass) for m in gas], [], gaz_declare=bool(c.settings.get("stove_fuel") == "gas"))
+            [_origin(m, "Page Énergie", "", hass) for m in gas], [], gaz_declare=_fuel(c) == "gas" and any(_named_stove(m) for m in gas),
+            fiche=None if c.settings.get("stove_fuel") else _fuel(c))
     if page.water:
         water = d.get("eau") or {}
         add("eau", "Eau", "Eau", "Les litres, les euros, et une fuite repérée vite.", page.water,
@@ -547,6 +571,9 @@ def build(hass, c) -> dict:
         "veille": None if not d.get("veille") else {k: d["veille"].get(k) for k in ("w", "euros_par_an")},
         "mois": d.get("mois"), "projection": d.get("projection"), "mois_an_dernier": d.get("mois_an_dernier"),
         "douze_mois": d.get("douze_mois"), "bilans": d.get("bilans") or [],
+        # « Ma maison » (1.1.0b1): the year per person and per m², the water heater's share, and the hot water said.
+        "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)),
+                   "chiffres": house.per_home(_house(c), d.get("douze_mois"))},
         # advice « à froid » (engine/daily.py): shown in « À améliorer » with the euros at stake
         "pistes": d.get("pistes") or [],
         "chauffage": d.get("chauffage"), "eau": d.get("eau"), "gaz": d.get("gaz"),

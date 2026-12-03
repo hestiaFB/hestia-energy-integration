@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import advice, tariff, water_heater as wh
+from .engine import advice, house, tariff, water_heater as wh
 
 _LOGGER = logging.getLogger(__name__)
 REPLAN = timedelta(minutes=5)
@@ -95,6 +95,10 @@ class WaterHeater:
         if chosen:
             return next((m for m in devices if m.stat == chosen), None)
         return next((m for m in devices if advice.kind_of_meter(m, m.name or self.c.device_names.get(m.stat)) == "chauffe_eau"), None)
+
+    def default_need(self) -> float:
+        """The daily need until it is learned: from « Ma maison »'s people when said (1.1.0b1), else 5 kWh."""
+        return house.starting_need(getattr(self.c, "house", None) or {}) or DEFAULT_NEED_KWH
 
     def found(self) -> bool:
         s = self.settings
@@ -246,7 +250,7 @@ class WaterHeater:
         def need_at(day: date) -> float:
             if away:
                 return 0.0
-            return max(learned.need(day) or DEFAULT_NEED_KWH, from_cuts or 0.0)
+            return max(learned.need(day) or self.default_need(), from_cuts or 0.0)
 
         # The reserve moved on: heated by the heater itself when Hestia drives it, by the plan in Simulation.
         heated = (heater_w / 1000 if heater_w is not None else (power_kw if self.on else 0.0)) if real else (power_kw if self.on else 0.0)
@@ -602,7 +606,9 @@ class WaterHeater:
             "sonde": bool(self.settings.get("sonde")),
             "capacite_kwh": round(capacity - tepid, 2), "capacite_totale_kwh": round(capacity, 2),
             "consigne": float(self.settings.get("consigne") or 60), "puissance_kw": round(power_kw, 2),
-            "besoin_kwh": round(learned.need(now.astimezone(tz).date()) or DEFAULT_NEED_KWH, 1),
+            "besoin_kwh": round(learned.need(now.astimezone(tz).date()) or self.default_need(), 1),
+            # Before it is learned: from the people living here (« Ma maison », 1.1.0b1), else the same for every home.
+            "besoin_depart": "habitants" if house.starting_need(getattr(self.c, "house", None) or {}) else "defaut",
             "plan": runs[:8], "kwh_prevus": round(plan.kwh, 2) if plan else None, "cout_prevu": round(plan.euros, 2) if plan else None,
             "manque_a": plan.short_at.isoformat() if plan and plan.short_at else None,
             "courbe": curve, "soleil_prevu": self.forecast_from, "plein_le": self.tank.full_at.isoformat() if self.tank.full_at else None,
