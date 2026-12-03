@@ -26,7 +26,9 @@ Les heures apprises suivent les quatre dernières semaines. Juste après le chan
 
 ## Régler le contrat par une automatisation
 
-L’action **`hestia_energy.set_settings`** change les mêmes réglages que la page Réglages : `option`, `offer`, `offpeak`, `offpeak_weekend`, `price_hp`, `price_hc`, `price_base`, `subscription`, `kva`, `export_price`. Une valeur vide (`null`) rend à Hestia ce qu’elle a trouvé.
+L’action **`hestia_energy.set_settings`** change les mêmes réglages que la page Réglages : `option`, `offer`, `offpeak`, `offpeak_weekend`, `price_hp`, `price_hc`, `price_base`, `subscription`, `kva`, `export_price`, `battery_soc`, `battery_kwh`. Une valeur vide (`null`) rend à Hestia ce qu’elle a trouvé. Comme la page Réglages, elle est réservée aux administrateurs.
+
+Les heures creuses s’écrivent `HH:MM-HH:MM`, séparées par des virgules. `24:00` termine la journée : `00:00-24:00`, c’est toute la journée en heures creuses.
 
 Par exemple, pour passer à l’hiver le 1er novembre :
 

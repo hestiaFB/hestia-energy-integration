@@ -15,7 +15,7 @@
 
 Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
 
-> **Version 1.0.4, la première stable.** Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Certains cas n’ont pas encore pu être vérifiés sur une vraie maison : voir [les limites](#limites).
+> Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Certains cas n’ont pas encore pu être vérifiés : voir [les limites](#limites).
 
 ![Hestia Énergie — l’électricité de la maison, expliquée en euros : la carte complète avec son horloge de la journée, la frise du lave-linge, entre « En ce moment » et « Ce mois-ci »](docs/images/hestia-energy-banner.png)
 
@@ -56,7 +56,7 @@ Elle part de votre contrat et de ce qu’Enedis mesure. Elle conseille ; elle ne
 
 Chaque étape, avec ce que vous devez voir à la fin : [l’installation pas à pas](docs/installation.md).
 
-**Quand les chiffres arrivent** : les euros du jour, du mois et de l’année tout de suite, si l’historique existe déjà dans Home Assistant ; ce qui tourne la nuit et le conseil sur l’option du contrat après 7 nuits mesurées heure par heure . Le chauffage, lui, est compté par Hestia Chauffage.
+**Quand les chiffres arrivent** : les euros du jour, du mois et de l’année tout de suite, si l’historique existe déjà dans Home Assistant ; ce qui tourne la nuit et le conseil sur l’option du contrat après 7 nuits mesurées heure par heure. Le chauffage, lui, est compté par Hestia Chauffage.
 
 ## Ce qu’Énergie fait selon votre équipement
 
@@ -86,7 +86,7 @@ Les tarifs réglementés d’EDF (Tarif Bleu) sont dans l’intégration, depuis
 
 ## La carte
 
-Une seule carte, **Hestia Énergie**, en onze formats : la **complète**, la **tuile**, les **conseils**, et une carte de détail par question (soleil, chauffage, veille, eau, appareils, pointe, contrat, chauffe-eau). Chaque carte répond d’abord en une phrase, avec son chiffre en gras, puis dit pourquoi : « Quand tout dort, la maison consomme 190 W. Cela fait environ 330 € par an. »
+Une seule carte, **Hestia Énergie**, en douze formats : la **complète**, la **tuile**, les **conseils**, et une carte de détail par question (soleil, chauffage, veille, eau, gaz, appareils, pointe, contrat, chauffe-eau). Chaque carte répond d’abord en une phrase, avec son chiffre en gras, puis dit pourquoi : « Quand tout dort, la maison consomme 190 W. Cela fait environ 330 € par an. »
 
 Dans la carte complète, **Pour économiser** range les conseils du plus rentable au moins rentable. Le chauffe-eau et chaque machine y ont leur frise de la journée : les heures creuses, le soleil et les heures pleines, l’icône de l’appareil à ses départs habituels, et l’heure à viser. [La carte en détail : formats, frise, couleurs, YAML](docs/cartes.md).
 
@@ -100,7 +100,7 @@ Par exemple : lancer le chauffe-eau quand **Soleil en trop** passe à oui, ou co
 
 ## Le chauffe-eau piloté
 
-Nouveau dans la 1.0.1b1 : Hestia fait le plan de chauffe d’un chauffe-eau sur une prise connectée. Au soleil quand il y en aura, en heures creuses sinon, selon le temps de demain, sans jamais manquer d’eau chaude. Elle ne le commande pas elle-même : un capteur dit quand chauffer, et votre automatisation (un blueprint est fourni) allume la prise. Il démarre en **Simulation** : rien n’est commandé tant que vous ne passez pas en Automatique. [Le chauffe-eau en détail](docs/chauffe-eau.md).
+Hestia fait le plan de chauffe d’un chauffe-eau sur une prise connectée. Au soleil quand il y en aura, en heures creuses sinon, selon le temps de demain, sans jamais manquer d’eau chaude. Elle ne le commande pas elle-même : un capteur dit quand chauffer, et votre automatisation (un blueprint est fourni) allume la prise. Il démarre en **Simulation** : rien n’est commandé tant que vous ne passez pas en Automatique. [Le chauffe-eau en détail](docs/chauffe-eau.md).
 
 Hestia Énergie reconnaît seule HA Linky, linkytic, RTE Tempo, OpenDTU, Comwatt, Versatile Thermostat, Suivi Stock Pellet et Hestia Weather. Elle les lit, ne les commande jamais, et chacune se coupe d’un interrupteur. [Les extensions](docs/extensions.md).
 
@@ -110,14 +110,14 @@ Hestia Énergie parle **français**. L’assistant d’installation et les noms 
 
 Les valeurs des entités (Conseil, Période…) restent en français, pour que vos automatisations ne changent pas avec la langue.
 
-> **In English.** Hestia Energy is a home energy advisor for Home Assistant, made for French homes: it reads your Energy page and your Linky meter, and explains your bill in euros. This beta speaks French; the setup and entity names are also in English.
+> **In English.** Hestia Energy is a home energy advisor for Home Assistant, made for French homes: it reads your Energy page and your Linky meter, and explains your bill in euros. The cards and the panel speak French; the setup and entity names are also in English.
 
 ## Documentation
 
 | Page | Ce qu’elle explique |
 | --- | --- |
 | [L’installation pas à pas](docs/installation.md) | Les six étapes et ce que vous devez voir à chacune, quand les chiffres arrivent, ce qu’Énergie fait selon votre équipement |
-| [La carte](docs/cartes.md) | les onze formats, la carte complète de haut en bas, la frise d’un appareil, les couleurs, le YAML |
+| [La carte](docs/cartes.md) | Les douze formats, la carte complète de haut en bas, la frise d’un appareil, les couleurs, le YAML |
 | [L’onglet Énergie](docs/panneau.md) | Les pages du panneau Hestia-FB et les notifications |
 | [Le contrat et les prix](docs/contrat.md) | Le Tarif Bleu intégré, une autre offre, les heures creuses, la revente |
 | [Les extensions](docs/extensions.md) | Ce que chaque intégration reconnue apporte |
@@ -132,9 +132,9 @@ Hestia Énergie conseille. Elle n’allume, n’éteint et ne règle rien : mêm
 
 Pas encore vérifié sur une vraie maison :
 
-- **Le chauffe-eau piloté** (1.0.1b1) : il démarre en Simulation, pour regarder ses plans avant de lui confier la prise.
+- **Le chauffe-eau piloté** : il démarre en Simulation, pour regarder ses plans avant de lui confier la prise.
 - **Tempo** : les couleurs et leurs prix sont comptés, mais aucune maison en Tempo n’a encore servi d’essai.
-- **Le gaz** (1.0.1b7) : compté comme l’électricité, quantités, euros et abonnement, d’après les compteurs de la page Énergie. Aucune maison au gaz n’a encore servi d’essai. Sa part du chauffage viendra avec Hestia Chauffage.
+- **Le gaz** : compté comme l’électricité, quantités, euros et abonnement, d’après les compteurs de la page Énergie. Aucune maison au gaz n’a encore servi d’essai. Sa part du chauffage viendra avec Hestia Chauffage.
 - **Bois, fioul** : pas encore comptés. Le poêle à granulés l’est, avec Suivi Stock Pellet.
 - **Pompe à chaleur** : sa consommation est comptée avec le reste de l’électricité, mais aucune maison équipée n’a encore servi d’essai.
 
@@ -150,7 +150,7 @@ Prévu ensuite :
 - la répartition de la consommation par usage ;
 - le simulateur de contrat : ce que vous auriez payé avec une autre offre (aujourd’hui, seule l’option Base est comparée).
 
-Un souci, une idée ? [Ouvrez une issue](https://github.com/hestiaFB/hestia-energy-integration/issues).
+Un souci, une idée ? [Ouvrez une issue](https://github.com/hestiaFB/hestia-energy-integration/issues). Pour un chiffre qui semble faux, joignez-y les diagnostics : **Paramètres → Appareils et services → Hestia Energy → ⋮ → Télécharger les diagnostics**. Le fichier ne contient ni relevé, ni prix, ni adresse.
 
 ## Noms techniques
 
