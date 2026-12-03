@@ -25,10 +25,15 @@ type Hub={pret:boolean;soleil:boolean;direct:boolean;vide:boolean;a_regler:Todo[
  mois:Period|null;projection:number|null;mois_an_dernier:Period|null;douze_mois:{euros:number|null;du:string;au:string;soleil_couvre:number|null;revendu_euros:number|null}|null;
  bilans:{id:string;titre:string;texte:string;euros:number|null;kwh:number}[];chauffage:{etat:string}|null;
  eau:{mois_l:number;mois_euros:number|null}|null;gaz?:Gas|null;sources:Source[];appareils:{liste:Device[];mois:string|null;part:number|null};extensions:Ext[];groupes:[string,string][];
- tarifs:string|null;notifie:boolean;maison?:House;cout_chauffage?:{mois:{chauffage_eur:number|null;electrique_eur:number|null;granules_eur:number|null;electrique_kwh:number|null;granules_kg:number|null;jours:number}}|null;chauffe_eau?:Heater|null;chauffe_eau_appareils?:{stat:string;nom:string}[];mis_a_jour?:string;technique?:Tech;pistes:{id:string;titre:string;pourquoi:string;euros_an:number|null;unite:string|null}[]};
+ tarifs:string|null;notifie:boolean;maison?:House;etiquette?:Label|null;cout_chauffage?:{mois:{chauffage_eur:number|null;electrique_eur:number|null;granules_eur:number|null;electrique_kwh:number|null;granules_kg:number|null;jours:number}}|null;chauffe_eau?:Heater|null;chauffe_eau_appareils?:{stat:string;nom:string}[];mis_a_jour?:string;technique?:Tech;pistes:{id:string;titre:string;pourquoi:string;euros_an:number|null;unite:string|null}[]};
 /** What Énergie takes of « Ma maison » (1.1.0b1, engine/house.py): the hot water said, and the year per person and per m². */
 type House={eau:'electrique'|'autre'|null;dite:boolean;chiffres:{par_personne?:{habitants:number;kwh:number;euros:number|null};
  par_m2?:{surface:number;kwh:number;euros:number|null};eau_chaude?:{kwh:number;part:number}}|null};
+/** « L’étiquette de votre maison » (1.1.0b1, engine/label.py): the year on the DPE’s scale, or what it still needs. */
+type Label={pret:boolean;lettre?:string;kwh_m2?:number;suivante?:{lettre:string;ecart:number}|null;surface?:number;parts?:{id:string;nom:string;kwh:number;ep:number}[];
+ compte_kwh?:number;appareils_kwh?:number;appareils_ep?:number;maison?:{kwh_m2:number;lettre:string};epoque:{lettres:string[];texte:string}|null;dpe:string|null;
+ manque?:{id:string;titre:string;texte:string}};
+const SCALE:[string,number|null,string][]=[['A',70,'#009c6d'],['B',110,'#52b153'],['C',180,'#9cc23c'],['D',250,'#f2d51a'],['E',330,'#f0a92a'],['F',420,'#e8742e'],['G',null,'#d6261e']];
 /** The water heater driven by Hestia (1.0.1b1, chauffe_eau.py): what the card shows, and its settings. */
 type HeaterRun={debut:string;fin:string;source:string;kwh:number;euros:number};
 type Heater={mode:string;simulation:boolean;chauffer:boolean;raison:string;phrase:string;jusqu_a:string|null;prochaine_chauffe:string|null;
@@ -122,6 +127,16 @@ export class HestiaEnergySetup extends LitElement {
   button.stat{cursor:pointer}@media(hover:hover){button.stat:hover{border-color:var(--primary-color)}}
   .eid{font-family:ui-monospace,monospace;font-size:var(--nw-fs-label,11px);color:var(--nk-muted);word-break:break-all}
   .money{font-variant-numeric:tabular-nums}
+  .lbl{display:grid;gap:5px;padding:16px 16px 8px}
+  .lbl .st{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:10px}
+  .lbl .lim{font-size:12px;color:var(--nk-muted);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .lbl .ar{position:relative;display:flex;align-items:center;gap:10px}
+  .lbl .bar{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 18px 0 10px;color:#1c1d1f;font-weight:800;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%);opacity:.35}
+  .lbl .on .bar{opacity:1;height:34px;font-size:18px}
+  .lbl .bar small{font-size:12px;font-weight:700}
+  .lbl .era{font-size:12px;color:var(--nk-muted);white-space:nowrap}
+  .lsplit{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:2px 16px 12px}
+  .lsplit i{display:block;height:100%}
   .mbar{display:inline-block;height:6px;border-radius:99px;background:var(--nk-selected,var(--nk-border));width:90px;vertical-align:middle;margin-right:10px;overflow:hidden}
   .mbar i{display:block;height:100%;background:var(--nk-muted);opacity:.55}
   .hc{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.hc span{display:flex;align-items:center;gap:6px}
@@ -600,6 +615,7 @@ export class HestiaEnergySetup extends LitElement {
    ${now}
    ${listSection('',[listRow({label:html`<span class="big">${num(total,0)} €</span>`,sub:`De ${first} à ${final}.${h.soleil&&sun!=null?` Le soleil a fourni ${sun} % de la maison.`:''}${known.length<ms.length?` ${ms.length-known.length} mois sans prix connu.`:''}`,
     value:h.soleil&&resale>0?this.pill('benefit',`${num(resale,0)} € de revente`):undefined})])}
+   ${this.labelSection(h)}
    ${this.houseSection(h)}
    ${listSection('Mois par mois',ms.slice().reverse().map(p=>listRow({label:label(p),sub:h.soleil&&p.soleil_couvre!=null?`Le soleil a couvert ${p.soleil_couvre} %`:undefined,
     value:p.euros==null?'—':html`<span class="mbar"><i style=${`width:${Math.round(p.euros/max*100)}%`}></i></span><span class="money">${num(p.euros,0)} €</span>`})))}
@@ -612,6 +628,34 @@ export class HestiaEnergySetup extends LitElement {
     {help:g.prix==null?'Sans prix dans la page Énergie ni dans Réglages, les quantités seulement : jamais comptées gratuites.':'Chauffage, cuisine et eau chaude ensemble. Les mois passés sont comptés au prix d’aujourd’hui.'}):nothing}`;
  }
 
+ /** « L’étiquette de votre maison » on Bilan (1.1.0b1, maquette validée le 3 déc. 2026): the year on the DPE’s scale,
+     its letter without the devices the DPE leaves out, the whole home beside it, the period’s usual letters and the real DPE. */
+ private labelSection(h:Hub){
+  const e=h.etiquette;
+  if(!e)return nothing;
+  const help='Votre consommation réelle des 12 derniers mois, posée sur l’échelle du DPE : l’électricité achetée ×1,9, le gaz et les granulés ×1, divisés par la surface chauffée de Ma maison. Le DPE se calcule sur un usage type : ce n’est pas un DPE. Les repères d’époque sont indicatifs.';
+  if(!e.pret||!e.lettre||e.kwh_m2==null){
+   const m=e.manque;
+   return listSection('L’étiquette de votre maison',[listRow({label:html`<b>${m?.titre??'Pas encore d’étiquette'}</b>`,sub:m?.texte,
+    ...(m?.id==='surface'?{go:()=>this.openHome()}:{})})],{help});
+  }
+  const era=e.epoque?.lettres??[];
+  const scale=html`<div class="lbl" role="img" aria-label=${`Étiquette ${e.lettre}, ${e.kwh_m2} kWh par m² et par an`}>${SCALE.map(([l,max,c],i)=>{
+   const lo=i?(SCALE[i-1][1] as number)+1:0,lim=max==null?`> ${SCALE[i-1][1]}`:`${lo}–${max}`,on=l===e.lettre;
+   return html`<div class=${'st'+(on?' on':'')}><span class="lim">${lim}</span><div class="ar"><div class="bar" style=${`background:${c};width:${34+i*9}%`}><span>${l}</span>${on?html`<small>${e.kwh_m2} kWh/m²</small>`:nothing}</div>
+    ${era.includes(l)?html`<span class="era">repère de l’époque</span>`:nothing}</div></div>`;})}</div>`;
+  const parts=e.parts??[],total=parts.reduce((a,p)=>a+p.ep,0)+(e.appareils_ep??0)||1;
+  const tint:Record<string,string>={electricite:'#0a7bc2',gaz:'#e07b39',granules:'#c98a3c'};
+  const split=html`<div class="lsplit">${parts.map(p=>html`<i style=${`width:${p.ep/total*100}%;background:${tint[p.id]??'#888'}`}></i>`)}${e.appareils_ep?html`<i style=${`width:${e.appareils_ep/total*100}%;background:#9aa3ad`}></i>`:nothing}</div>`;
+  const next=e.suivante?`, à ${e.suivante.ecart} kWh/m² du ${e.suivante.lettre}`:'';
+  return listSection('L’étiquette de votre maison',[
+   html`${scale}`,
+   listRow({label:html`<b>En ${e.lettre}${next}</b>`,value:html`<b>${num(e.kwh_m2)} kWh/m²</b>`,sub:[e.epoque?.texte,e.dpe?`Votre DPE officiel : ${e.dpe}.`:''].filter(Boolean).join(' ')||undefined}),
+   listRow({label:'Ce qui est compté',value:`${num(e.compte_kwh??0)} kWh`,sub:`Sur 12 mois, pour ${num(e.surface??0)} m² : ${parts.map(p=>`${p.nom.toLowerCase()} ${num(p.kwh)} kWh`).join(', ')}. Sans la cuisine, le linge et les écrans mesurés, que le DPE ne compte pas.`}),
+   html`${split}`,
+   ...(e.maison&&e.appareils_kwh?[listRow({label:'Toute la maison',value:html`<b>${num(e.maison.kwh_m2)} kWh/m² · ${e.maison.lettre}</b>`,sub:`Avec les ${num(e.appareils_kwh)} kWh des appareils mesurés.`})]:[]),
+  ],{help});
+ }
  /** « Votre maison » on Bilan (1.1.0b1): the twelve months per person and per m², from « Ma maison », and the water
      heater's share when it is measured. Nothing said there: one row to the sheet, on the hub. */
  private houseSection(h:Hub){

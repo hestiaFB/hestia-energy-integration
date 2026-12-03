@@ -14,13 +14,13 @@ from .const import DOMAIN
 from .engine import hub, report, tariff
 from .engine import water_heater as wh
 
-RUBRIQUES = ("soleil", "chauffage", "eau", "contrat", "appareils", "veille", "pointe", "chauffe_eau")
+RUBRIQUES = ("soleil", "chauffage", "eau", "contrat", "appareils", "veille", "pointe", "chauffe_eau", "etiquette")
 VIEW_VERSION = 1
 # What the cards read (card/src/card.ts): the reports' findings, the sources, the extensions and the hub's figures stay
 # out of their view (33 kB → about 10 kB; audit of 9 Nov. 2026).
 CARD_KEYS = ("pret", "palier", "equipement", "direct", "jour", "hier", "mois", "mois_an_dernier", "projection", "jusqu_ici",
              "dernier_jour", "pistes", "veille", "veille_historique", "heures_creuses", "contrat", "heures", "eau",
-             "chauffage", "panneaux", "soleil_jour", "appareils_jour", "pointe", "usage", "chauffe_eau", "cout_chauffage", "gaz", "economies")
+             "chauffage", "panneaux", "soleil_jour", "appareils_jour", "pointe", "usage", "chauffe_eau", "cout_chauffage", "gaz", "economies", "etiquette")
 
 
 def _coordinator(hass):
@@ -119,6 +119,8 @@ def ws_detail(hass, connection, msg):
         out = {"en_marche": live.get("en_marche"), "repartition": "bientot"}
     elif rubrique == "chauffe_eau":
         out = {"chauffe_eau": d.get("chauffe_eau")}
+    elif rubrique == "etiquette":
+        out = {"etiquette": d.get("etiquette")}
     else:
         out = {"chauffage": d.get("chauffage"), "cout_chauffage": d.get("cout_chauffage")}
     connection.send_result(msg["id"], {"rubrique": rubrique, **out})

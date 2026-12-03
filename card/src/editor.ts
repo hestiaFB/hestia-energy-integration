@@ -19,6 +19,7 @@ export const FORMATS:[string,string,string,string][]=[
  ['pointe','mdi:transmission-tower','Pointe','la plus forte puissance prise aujourd’hui'],
  ['contrat','mdi:file-document-outline','Contrat','vos heures creuses et vos prix, ce mois-ci'],
  ['chauffe_eau','mdi:water-boiler','Chauffe-eau','son plan de chauffe et sa réserve d’eau chaude'],
+ ['etiquette','mdi:home-lightning-bolt-outline','Étiquette','la maison sur l’échelle du DPE, les 12 derniers mois'],
 ];
 
 const follow=(e:MouseEvent)=>{e.preventDefault();history.pushState(null,'',(e.currentTarget as HTMLAnchorElement).getAttribute('href')??'/hestia/energie');

@@ -8,12 +8,12 @@ told already: its own answers and what it finds on the Energy page come first, n
 - the hot water: an electric tank (or a heat pump one) is worth measuring and driving; a boiler or the sun is not;
 - the people living here: the water heater's first need, until it has learned its own;
 - the people and the heated surface: the last twelve months per person and per m².
-The type of home and its period are not used: a fair comparison would need reference figures Énergie does not have.
+- the type, the period and the real DPE letter: beside the home's label (engine/label.py), as a reference only.
 """
 from __future__ import annotations
 
 # What Énergie keeps of the sheet (socle.async_home): the answers it reads, and the heated surface.
-KEYS = ("chauffage", "appoint", "eau", "habitants")
+KEYS = ("chauffage", "appoint", "eau", "habitants", "type", "annee", "dpe")
 ELECTRIC_WATER = ("ballon", "thermodynamique")
 OTHER_WATER = ("chaudiere", "solaire")
 # The water heater's need before it is learned: a few litres of hot water a person, and the tank's own losses. Two

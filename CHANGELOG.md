@@ -8,6 +8,9 @@
 - **Le chauffe-eau part du nombre d’habitants** : tant qu’il n’a pas appris le besoin de la maison, Hestia compte environ 1,6 kWh par personne et par jour, plus les pertes du ballon, au lieu de 5 kWh pour toutes les maisons.
 - **Un ballon électrique pas encore mesuré** : si Ma maison dit que l’eau chaude vient d’un ballon électrique et que la page Énergie n’en a pas, « À améliorer » propose de le mesurer. Avec une chaudière ou un chauffe-eau solaire, Énergie ne propose plus de mesurer le chauffe-eau.
 
+- **L’étiquette de votre maison**, dans le Bilan et dans un nouveau format de carte, « Étiquette » : les 12 derniers mois sur l’échelle du DPE, de A à G. Elle compte l’électricité achetée (×1,9), le gaz et les granulés, par m² chauffé, sans la cuisine, le linge et les écrans mesurés, que le DPE ne compte pas. À côté : la maison entière, la lettre la plus courante pour l’époque de la maison et votre DPE officiel. Ce n’est pas un DPE, mais votre vraie consommation sur la même échelle. Les granulés viennent d’un poêle de la page Énergie compté en kWh, sinon de Hestia Chauffage, jour après jour (il faut alors un an).
+- La fiche « Ma maison » passe en version 1.26 du socle commun : elle demande aussi votre DPE officiel, la ventilation et l’ancienneté des travaux.
+
 ### Améliorations
 
 - **Le poêle n’est plus demandé deux fois** : un poêle déclaré en gaz dans la page Énergie suit le chauffage dit dans Ma maison (poêle à granulés, ou chaudière gaz). Votre réponse dans Sources reste prioritaire, et se change toujours là.

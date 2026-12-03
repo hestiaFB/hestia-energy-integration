@@ -29,7 +29,7 @@ SHEET = {"house": {"type": "maison", "annee": "2001_2012", "chauffage": "poele_g
 class WhatIsTaken(unittest.TestCase):
     def test_only_what_energie_reads(self):
         self.assertEqual(house.of_sheet(SHEET), {"chauffage": "poele_granules", "appoint": ["radiateurs"], "eau": "ballon",
-                                                 "habitants": 4, "surface": 120})
+                                                 "habitants": 4, "type": "maison", "annee": "2001_2012", "surface": 120})
 
     def test_no_sheet_is_nothing(self):
         self.assertEqual(house.of_sheet(None), {})
@@ -146,6 +146,7 @@ class FollowingTheSheet(unittest.IsolatedAsyncioTestCase):
         c.settings = {"stove_fuel": None}
         c.house = {}
         c.data = {"pret": True}
+        c._listeners = []
         c.heater = SimpleNamespace(replan=lambda: setattr(c, "replanned", True))
         c.refreshed = []
         c._background = lambda coro, name: (c.refreshed.append(name), coro.close())
@@ -162,6 +163,8 @@ class FollowingTheSheet(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(heard[0][0], "hestia_home_updated")
         self.assertEqual(c.house["habitants"], 4)
         self.assertEqual(c.stove_fuel(), "pellets")
+        # The label follows the sheet at once: here, no year read yet.
+        self.assertEqual(c.data["etiquette"]["manque"]["id"], "annee")
         # The stove's fuel changed: the reports are made again, in the background.
         self.assertEqual(c.refreshed, ["hestia_energy_home_sheet"])
         with patch.object(home_sheet.socle, "async_home", AsyncMock(return_value={**SHEET, "house": {**SHEET["house"], "habitants": 5}})):

@@ -82,13 +82,13 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Én
 - **Appareils**, **Extensions**, **À propos**.
 - **Réglages** : le contrat (Base, heures creuses ou Tempo), les plages d’heures creuses, la puissance, les prix, l’eau, le gaz, les notifications.
 
-**Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Énergie y prend le nombre d’habitants, la surface chauffée, l’eau chaude et le chauffage : les chiffres par personne et par m² du Bilan, le premier besoin du chauffe-eau, et la réponse pour un poêle déclaré en gaz. Ce que vous dites dans Énergie passe toujours en premier.
+**Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Énergie y prend le nombre d’habitants, la surface chauffée, l’eau chaude et le chauffage : les chiffres par personne et par m² du Bilan, l’étiquette de la maison sur l’échelle du DPE, le premier besoin du chauffe-eau, et la réponse pour un poêle déclaré en gaz. Ce que vous dites dans Énergie passe toujours en premier.
 
 Les tarifs réglementés d’EDF (Tarif Bleu) sont dans l’intégration, depuis 2012 : chaque jour passé est compté au prix de son époque. Une autre offre ? Recopiez les prix de votre facture. Un prix inconnu reste inconnu : Énergie n’invente jamais un euro. [L’onglet Énergie en détail](docs/panneau.md) · [Le contrat et les prix](docs/contrat.md).
 
 ## La carte
 
-Une seule carte, **Hestia Énergie**, en douze formats : la **complète**, la **tuile**, les **conseils**, et une carte de détail par question (soleil, chauffage, veille, eau, gaz, appareils, pointe, contrat, chauffe-eau). Chaque carte répond d’abord en une phrase, avec son chiffre en gras, puis dit pourquoi : « Quand tout dort, la maison consomme 190 W. Cela fait environ 330 € par an. »
+Une seule carte, **Hestia Énergie**, en treize formats : la **complète**, la **tuile**, les **conseils**, et une carte de détail par question (soleil, chauffage, veille, eau, gaz, appareils, pointe, contrat, chauffe-eau, étiquette). Chaque carte répond d’abord en une phrase, avec son chiffre en gras, puis dit pourquoi : « Quand tout dort, la maison consomme 190 W. Cela fait environ 330 € par an. »
 
 Dans la carte complète, **Pour économiser** range les conseils du plus rentable au moins rentable. Le chauffe-eau et chaque machine y ont leur frise de la journée : les heures creuses, le soleil et les heures pleines, l’icône de l’appareil à ses départs habituels, et l’heure à viser. [La carte en détail : formats, frise, couleurs, YAML](docs/cartes.md).
 
@@ -119,7 +119,7 @@ Les valeurs des entités (Conseil, Période…) restent en français, pour que v
 | Page | Ce qu’elle explique |
 | --- | --- |
 | [L’installation pas à pas](docs/installation.md) | Les six étapes et ce que vous devez voir à chacune, quand les chiffres arrivent, ce qu’Énergie fait selon votre équipement |
-| [La carte](docs/cartes.md) | Les douze formats, la carte complète de haut en bas, la frise d’un appareil, les couleurs, le YAML |
+| [La carte](docs/cartes.md) | Les treize formats, la carte complète de haut en bas, la frise d’un appareil, les couleurs, le YAML |
 | [L’onglet Énergie](docs/panneau.md) | Les pages du panneau Hestia-FB et les notifications |
 | [Le contrat et les prix](docs/contrat.md) | Le Tarif Bleu intégré, une autre offre, les heures creuses, la revente |
 | [Les extensions](docs/extensions.md) | Ce que chaque intégration reconnue apporte |

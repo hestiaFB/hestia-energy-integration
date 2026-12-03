@@ -574,6 +574,8 @@ def build(hass, c) -> dict:
         # « Ma maison » (1.1.0b1): the year per person and per m², the water heater's share, and the hot water said.
         "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)),
                    "chiffres": house.per_home(_house(c), d.get("douze_mois"))},
+        # « L'étiquette de votre maison » (engine/label.py): the year on the DPE's scale, or what it still needs.
+        "etiquette": d.get("etiquette"),
         # advice « à froid » (engine/daily.py): shown in « À améliorer » with the euros at stake
         "pistes": d.get("pistes") or [],
         "chauffage": d.get("chauffage"), "eau": d.get("eau"), "gaz": d.get("gaz"),
