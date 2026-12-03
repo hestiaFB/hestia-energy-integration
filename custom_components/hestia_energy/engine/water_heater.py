@@ -51,6 +51,9 @@ DEFAULTS = {"mode": SIMULATION, "appareil": None, "prise": None, "sonde": None, 
             "soleil_part": 0.6, "soleil_attente_min": 10, "soleil_arret_min": 15}
 KWH_PER_LITRE_K = 4.186 / 3600     # heating one litre by one degree
 COLD_WATER = 15                    # °C of the water coming in
+# The tank's water reads tepid at the tap once its mean is down to about this (1.0.3b3): read in a real 200 L tank at
+# about 65 °C, tepid after some 7 kWh drawn of its 11,6 (2 Dec. 2026). Below it the water is no longer hot water.
+TEPID = 35
 LOSS_SHARE = 0.25                  # of the day's need, the tank's losses, spread over the whole day
 DRAW_HOURS = 1.0                   # a hot-water time given alone (« 07:00 ») draws over this long
 HYGIENE_DAYS = 7                   # a full heating at least once a week (the tank's thermostat cut reached)
@@ -195,6 +198,23 @@ def capacity_kwh(litres: float | None, setpoint: float, learned: Learned | None)
         return litres * (setpoint - COLD_WATER) * KWH_PER_LITRE_K
     need = learned.need_week_kwh if learned else None
     return max(3.0, (need or 6.0) * 1.5)
+
+
+def tepid_kwh(litres: float | None, capacity: float, setpoint: float) -> float:
+    """What is left in the tank, above the cold water, when its water reads tepid (1.0.3b3): the part of the reserve
+    that is no longer hot water. Only from the tank's litres; 0 when they are not known (the capacity is then guessed
+    from the need, already as hot water)."""
+    if not litres or setpoint <= TEPID + 5:
+        return 0.0
+    return capacity * (TEPID - COLD_WATER) / (setpoint - COLD_WATER)
+
+
+def hot_pct(kwh: float | None, capacity: float, tepid: float) -> int | None:
+    """The reserve as hot water, 0 % when it reads tepid, 100 % full."""
+    if kwh is None:
+        return None
+    usable = capacity - tepid
+    return round(max(0.0, min(1.0, (kwh - tepid) / usable)) * 100) if usable > 0 else None
 
 
 def reserve_from_temperature(temp: float | None, setpoint: float, capacity: float) -> float | None:
@@ -471,15 +491,25 @@ def make_plan(slots: list[Slot], start_kwh: float, s: Settings, keep_on: bool = 
     # One full heating a day (1.0.3b1): no cut seen since the end of the previous cheap window, the next cheap window
     # heats until the thermostat cuts, its latest quarter hours (the water waits less), long enough to heat the whole
     # tank from its minimum: the estimate may be wrong, the cut ends it.
+    # Each cheap window of the horizon (1.0.3b3): tonight's not due, tomorrow night's may be, and seen now it spares a
+    # heating planned only to hold until then (the plan flipped every 5 minutes on 3 Dec. 2026).
     forced = [False] * n
-    window = daily_window(slots) if s.daily else None
-    if window is not None:
+    last_full = s.last_full
+    start = 0
+    while s.daily:
+        window = daily_window(slots, start)
+        if window is None:
+            break
         a, b = window
         end = slots[b - 1].start + SLOT
-        if s.last_full is None or s.last_full < end - DAY:
+        if last_full is None or last_full < end - DAY:
             need = math.ceil(max(full, s.capacity - s.min_kwh) / full) + 1
             for j in sorted((j for j in range(a, b) if allowed[j]), key=lambda k: (round(unit[k], 4), -k))[:need]:
                 chosen[j] = forced[j] = True
+            last_full = slots[a].start      # full somewhere in it: the next night is due again
+        start = b
+        while start < n and slots[start].offpeak:
+            start += 1
 
     # The reserve kept above its minimum, and ready at the start of each hot-water range (its minimum plus the range's
     # water, never above what the tank holds): at each first moment it runs short, the cheapest quarter hour before it.
@@ -566,23 +596,27 @@ def make_plan(slots: list[Slot], start_kwh: float, s: Settings, keep_on: bool = 
     return Plan(slots, chosen, reserve, energy, sources, costs, short_at, urgent, hygiene, [c and f for c, f in zip(chosen, forced)])
 
 
-def daily_window(slots: list[Slot]) -> tuple[int, int] | None:
+def daily_window(slots: list[Slot], start: int = 0) -> tuple[int, int] | None:
     """The next cheap window, as slot indices [a, b): the off-peak hours (the ones going on now, else the next), ended at
     the start of a hot-water range in their second half; on a contract without off-peak hours, the 6 hours before the
     next hot-water range at least 2 hours away."""
     n = len(slots)
     if any(x.offpeak for x in slots):
-        a = next(i for i, x in enumerate(slots) if x.offpeak)
+        a = next((i for i in range(start, n) if slots[i].offpeak), None)
+        if a is None:
+            return None
         b = a
         while b < n and slots[b].offpeak:
             b += 1
+        if b == n and a > 0:
+            return None     # cut by the horizon: seen whole on a later plan
         for i in range(a + (b - a) // 2, b):
             if slots[i].ready_kwh > 0:
                 return a, i + 1
         return a, b
-    for i, x in enumerate(slots):
-        if x.ready_kwh > 0 and i >= 8:
-            return max(0, i + 1 - 24), i + 1
+    for i in range(max(start, 8), n):
+        if slots[i].ready_kwh > 0 and (start == 0 or i - start >= 24):
+            return max(start, i + 1 - 24), i + 1
     return None
 
 

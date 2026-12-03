@@ -384,7 +384,25 @@ class OneFullHeatingADay(unittest.TestCase):
 
     def test_a_cut_during_the_night_ends_it(self):
         p, _ = self.daily(at(27, 4), at(27, 3, 50), start=10.0)
-        self.assertFalse(any(r["plein"] for r in p.runs()))
+        self.assertFalse(any(r["plein"] for r in p.runs() if r["debut"] < at(27, 12).isoformat()))
+        # The next night is due again, and seen already: one run, nothing planned before it to hold until then.
+        nights = [r for r in p.runs() if r["plein"]]
+        self.assertEqual(len(nights), 1, p.runs())
+        self.assertGreaterEqual(nights[0]["debut"], at(27, 22).isoformat())
+
+    def test_tomorrow_nights_full_is_seen_this_morning(self):
+        """3 Dec. 2026: full at 4 h 39, at 7 h the plan heated tomorrow at 7 h 45 (in the morning range) or not at all,
+        every 5 minutes. Tomorrow night's full is now planned from the morning, and nothing else."""
+        seen = set()
+        for minute in range(0, 75, 5):
+            p, _ = self.daily(at(27, 8) + timedelta(minutes=minute), at(27, 4, 39), start=10.0)
+            runs = p.runs()
+            self.assertTrue(any(r["plein"] for r in runs), runs)
+            for r in runs:
+                self.assertGreaterEqual(datetime.fromisoformat(r["debut"]), at(27, 22), runs)
+                self.assertLessEqual(datetime.fromisoformat(r["fin"]), at(28, 6), runs)
+            seen.add(tuple(r["debut"] for r in runs))
+        self.assertEqual(len(seen), 1, seen)
 
     def test_without_off_peak_hours_the_hours_before_the_morning(self):
         """A Base contract: the 6 hours before the first range, at least 2 hours away."""
@@ -443,3 +461,22 @@ class TheCutIsTheOnlySureMark(unittest.TestCase):
     def test_kept_with_its_cuts(self):
         tank = w.Tank(10.0, at(25, 4), at(25, 4), heated_kwh=2.5, rates=[9.0], fulls=[at(25, 4).isoformat()])
         self.assertEqual(w.Tank.from_dict(tank.as_dict()).as_dict(), tank.as_dict())
+
+
+class HotWaterNotTepidWater(unittest.TestCase):
+    """1.0.3b3 (2 Dec. 2026): a 200 L tank at about 65 °C read tepid after some 7 kWh drawn of its 11,6, while the
+    reserve said 55 %. The reserve counts hot water: 0 % is tepid at the tap."""
+
+    def test_a_200_litre_tank_at_65_degrees(self):
+        capacity = w.capacity_kwh(200, 65, None)
+        tepid = w.tepid_kwh(200, capacity, 65)
+        self.assertAlmostEqual(capacity, 11.63, places=2)
+        self.assertAlmostEqual(tepid, capacity * 0.4, places=2)
+        self.assertEqual(w.hot_pct(capacity, capacity, tepid), 100)
+        self.assertEqual(w.hot_pct(capacity - 7.0, capacity, tepid), 0)
+        self.assertEqual(w.hot_pct(capacity - 3.5, capacity, tepid), 50)
+
+    def test_without_its_litres_the_reserve_is_as_before(self):
+        self.assertEqual(w.tepid_kwh(None, 9.0, 60), 0.0)
+        self.assertEqual(w.hot_pct(4.5, 9.0, 0.0), 50)
+        self.assertIsNone(w.hot_pct(None, 9.0, 0.0))
