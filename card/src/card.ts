@@ -58,7 +58,7 @@ type Run={debut:string;fin:string;source:string;kwh:number;euros:number};
 type Heater={mode:string;simulation:boolean;chauffer:boolean;raison:string;phrase:string;jusqu_a:string|null;prochaine_chauffe:string|null;
  reserve:number|null;reserve_kwh:number|null;reserve_reelle?:number|null;reserve_reelle_kwh?:number|null;sonde?:boolean;force_jusqu_a?:string|null;capacite_kwh:number;puissance_kw:number;besoin_kwh:number;plan:Run[];kwh_prevus:number|null;cout_prevu:number|null;
  manque_a:string|null;courbe:[string,number,number,number|null,number,string|null][];soleil_prevu:string|null;plein_le:string|null;
- passe?:[string,number|null,number,number,string|null][];pleins?:string[];plein_reel_le?:string|null;soleil_maintenant?:boolean;besoin_coupures_kwh?:number|null;heures:number[];plages?:[number,number][];reserve_min:number;
+ passe?:[string,number|null,number,number,string|null,number?][];pleins?:string[];plein_reel_le?:string|null;soleil_maintenant?:boolean;besoin_coupures_kwh?:number|null;heures:number[];plages?:[number,number][];reserve_min:number;
  bilan:{jour:string;reel_kwh:number;reel_eur:number;hestia_kwh:number;hestia_eur:number;hc_eur:number;prix_inconnu:boolean;force_kwh?:number;force_eur?:number}[];
  manque:string[];prise:string|null;prise_etat:string|null;suit:boolean|null};
 /** « Votre contrat, bien utilisé » (engine/habits.py): the last 12 months. */
@@ -1023,9 +1023,9 @@ function ago(h:number){
     The past as it happened (the reserve, the heatings by source, the sun to spare measured, the cuts of the thermostat),
     the future as planned (the reserve dashed, the heatings lighter, the sun forecast). The shapes stretch with the card;
     every word is HTML at a fixed size, so it reads the same at any width. */
-type Pt={t:string;r:number|null;sun:number;off:number;src:string|null;past:boolean};
+type Pt={t:string;r:number|null;sun:number;off:number;src:string|null;past:boolean;force?:boolean};
 function heaterChart(w:Heater){
- const before:Pt[]=(w.passe??[]).map(p=>({t:p[0],r:p[1],sun:p[2],off:p[3],src:p[4],past:true}));
+ const before:Pt[]=(w.passe??[]).map(p=>({t:p[0],r:p[1],sun:p[2],off:p[3],src:p[4],past:true,force:!!p[5]}));
  const after:Pt[]=w.courbe.slice(0,48).map(p=>({t:p[0],r:p[1],sun:p[2],off:p[4],src:p[5],past:false}));
  const pts=[...before,...after],n=pts.length,now=before.length;if(after.length<2)return nothing;
  const pc=(i:number)=>`${i/n*100}%`,Y=(p:number)=>100-Math.max(0,Math.min(100,p));
@@ -1038,6 +1038,8 @@ function heaterChart(w:Heater){
  const plages=w.plages??[],inRange=(m:number)=>plages.some(([a,b])=>(m-a+1440)%1440<(b-a+1440)%1440);
  const bands=runsOf(pts,p=>inRange(mins(p))?'x':null),prices=runsOf(pts,p=>p.off?'hc':'hp');
  const heats=runsOf(pts,p=>p.src?`${p.past?'p':'f'}${p.src}`:null);
+ // The forced heatings asked (« Chauffer maintenant »), shown even when the tank, already full, took nothing.
+ const forced=runsOf(before,p=>p.force?'x':null),forcedEmpty=forced.some(([a,b])=>before.slice(a,b).every(p=>!p.src));
  // The cuts of the thermostat seen in the last 24 hours, placed on their half hour.
  const t0=pts.length?new Date(pts[0].t).getTime():0,step=1800000;
  const cuts=(w.pleins??[]).map(x=>(new Date(x).getTime()-t0)/step).filter(i=>i>=0&&i<=now);
@@ -1057,6 +1059,7 @@ function heaterChart(w:Heater){
      ${sunPast?svg`<path d=${area(0,now)} class="sun"></path>`:nothing}
      ${sunNext?svg`<path d=${area(now,n)} class="sun fut"></path>`:nothing}
      ${heats.map(([a,b,k])=>svg`<rect x=${a+.08} y="86" width=${b-a-.16} height="14" class=${k[0]==='f'?'fut':''} style="fill:var(${SOURCE_C[k.slice(1)]??'--nw-home'});stroke:var(${SOURCE_C[k.slice(1)]??'--nw-home'})"></rect>`)}
+     ${forced.map(([a,b])=>svg`<rect x=${a+.08} y="80" width=${b-a-.16} height="20" class="frc"></rect>`)}
      <line x1="0" x2=${n} y1=${Y(minP)} y2=${Y(minP)} class="min"></line>
      ${resPast?svg`<path d=${resPast} class="res"></path>`:nothing}
      ${resNext?svg`<path d=${resNext} class="res fut"></path>`:nothing}
@@ -1064,6 +1067,7 @@ function heaterChart(w:Heater){
      ${now?svg`<line x1=${now} x2=${now} y1="0" y2="100" class="now"></line>`:nothing}
     </svg>
     ${cuts.map(i=>html`<span class="cutl" style="left:${pc(i)}">plein</span>`)}
+    ${forced.map(([a])=>html`<span class="frcl" style="left:${pc(a)}">marche forcée</span>`)}
    </div>
    <div class="yl">prix</div>
    <div class="pb">${prices.map(([a,b,k])=>html`<i class=${k} style="left:${pc(a)};width:${pc(b-a)}"></i>`)}</div>
@@ -1077,6 +1081,7 @@ function heaterChart(w:Heater){
    ${plages.length?html`<span><i style="--c:color-mix(in oklab, var(--nw-water) 16%, transparent)"></i>quand vous tirez l'eau chaude (${rangesW})</span>`:nothing}
    ${sunPast||sunNext?html`<span><i style="--c:color-mix(in oklab, var(--nw-sun) 45%, transparent)"></i>soleil en trop${sunPast&&sunNext?' (mesuré, puis prévu)':sunPast?', mesuré':', prévu'}</span>`:nothing}
    ${['soleil','soleil_partiel','heures_creuses','heures_pleines','base'].filter(k=>used.has(k)).map(k=>html`<span><i style="--c:var(${SOURCE_C[k]})"></i>chauffé ${SOURCE_W[k]}</span>`)}
+   ${forced.length?html`<span><i class="frc"></i>marche forcée${forcedEmpty?' : le ballon était déjà plein, il n’a presque rien pris':''}</span>`:nothing}
    ${planned?html`<span><i class="pl"></i>chauffe prévue</span>`:nothing}
    <span>prix :</span><span><i style="--c:color-mix(in oklab, var(--nw-cold) 60%, transparent)"></i>heures creuses</span><span><i style="--c:color-mix(in oklab, var(--nw-peak) 45%, transparent)"></i>heures pleines</span>
   </div>`;

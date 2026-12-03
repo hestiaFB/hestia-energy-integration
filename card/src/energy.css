@@ -357,6 +357,10 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .whc .tk span.nw { font-weight:700; color:var(--nw-fg); }
 .whl i.ct { width:3px; height:12px; border-radius:1px; background:var(--nw-benefit); }
 .whl i.pl { background:none; border:1px dashed var(--nw-fg2); }
+/* The forced heatings asked (« Chauffer maintenant », 1.1.0b2): framed, even when the tank took nothing. */
+.whc .frc { fill:color-mix(in oklab, var(--nw-peak) 10%, transparent); stroke:var(--nw-peak); stroke-width:1.5; stroke-dasharray:3 2; }
+.whc .frcl { position:absolute; bottom:24px; transform:translateX(-10%); font-size:10px; line-height:1; color:color-mix(in oklab, var(--nw-peak) 70%, var(--nw-fg)); font-weight:700; white-space:nowrap; }
+.whl i.frc { background:color-mix(in oklab, var(--nw-peak) 10%, transparent); border:1px dashed var(--nw-peak); }
 .whl { margin-top:8px; justify-content:flex-start; }
 .whl i.ln { height:3px; width:14px; border-radius:2px; }
 .whl i.dsh { width:14px; height:0; border-top:2px dashed var(--nw-act); border-radius:0; background:none; }

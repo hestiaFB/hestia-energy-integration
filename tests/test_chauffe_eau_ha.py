@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 try:
@@ -376,6 +376,33 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         for key in ("passe", "pleins", "soleil_maintenant", "besoin_coupures_kwh", "plein_reel_le"):
             self.assertIn(key, found)
         self.assertEqual(len(found["passe"]), 48)
+
+    async def test_a_forced_heating_shows_even_when_the_tank_takes_nothing(self):
+        # 3 Dec. 2026: « Chauffer maintenant » on a tank already full drew nothing, and the card showed no trace of it.
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique"}})
+        h = c.heater
+        h.past, h._past_at = {}, None
+        t0 = datetime(2026, 11, 28, 9, 0, tzinfo=c.tz)
+        h.tank.kwh = 5.0
+        h._boost_until = t0 + timedelta(hours=4)
+        for m in range(0, 20):
+            h._remember(t0 + timedelta(minutes=m), 0.0, 2.4, 0.0, 10.0)
+        h._boost_until = None
+        for m in range(20, 61):
+            h._remember(t0 + timedelta(minutes=m), 0.0, 2.4, 0.0, 10.0)
+        curve = h._past_curve(t0 + timedelta(minutes=61))
+        forced = [p for p in curve if p[5]]
+        self.assertEqual(len(forced), 1)
+        self.assertIsNone(forced[0][4])   # nothing heated: no bar, but the forced heating is there
+        self.assertEqual(sum(p[5] for p in curve), 1)
+
+    async def test_the_quarter_hours_kept_before_1_1_0b2_are_read(self):
+        _, c = await self.setup({"chauffe_eau": {"mode": "automatique"}})
+        h = c.heater
+        h.store.async_load = AsyncMock(return_value={"passe": {"2026-11-28T08:00:00+00:00": [80, 0.5, 0.0, 0.0, 0.25, 1],
+                                                              "bad": [1, 2]}})
+        await h.async_load()
+        self.assertEqual(h.past, {"2026-11-28T08:00:00+00:00": [80, 0.5, 0.0, 0.0, 0.25, 1, 0]})
 
     async def test_the_reserve_counts_hot_water(self):
         """1.0.3b3: 200 L at 65 °C hold 11,6 kWh above the cold water, 7 of it as hot water."""
