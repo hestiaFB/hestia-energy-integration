@@ -1,0 +1,32 @@
+{
+  "entity": {
+    "sensor": {
+      "prix_du_moment": {"default": "mdi:cash-clock"},
+      "periode": {"default": "mdi:clock-outline", "state": {"hp": "mdi:weather-sunny", "hc": "mdi:weather-night", "base": "mdi:clock-outline"}},
+      "part_du_soleil": {"default": "mdi:solar-power-variant"},
+      "conseil": {"default": "mdi:lightbulb-on-outline"},
+      "couleur": {"default": "mdi:circle", "state": {"rouge": "mdi:alert-circle", "orange": "mdi:alert", "vert": "mdi:check-circle", "bleu": "mdi:information"}},
+      "couleur_tempo": {"default": "mdi:calendar-today"},
+      "couleur_tempo_demain": {"default": "mdi:calendar-arrow-right"},
+      "veille": {"default": "mdi:power-sleep"},
+      "chauffe_eau_reserve": {"default": "mdi:water-percent"},
+      "chauffe_eau_prochaine": {"default": "mdi:water-boiler-auto"}
+    },
+    "binary_sensor": {
+      "heures_creuses": {"default": "mdi:weather-sunny", "state": {"on": "mdi:weather-night"}},
+      "surplus": {"default": "mdi:solar-power", "state": {"on": "mdi:solar-power-variant"}},
+      "pointe_proche": {"default": "mdi:flash-outline", "state": {"on": "mdi:flash-alert"}},
+      "donnee_douteuse": {"default": "mdi:check-decagram", "state": {"on": "mdi:alert-decagram"}},
+      "chauffe_eau": {"default": "mdi:water-boiler-off", "state": {"on": "mdi:water-boiler"}}
+    },
+    "button": {
+      "chauffe_eau_boost": {"default": "mdi:water-boiler-alert"}
+    },
+    "select": {
+      "chauffe_eau_mode": {"default": "mdi:water-boiler-auto"}
+    }
+  },
+  "services": {
+    "set_settings": {"service": "mdi:cog-outline"}
+  }
+}

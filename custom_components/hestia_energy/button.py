@@ -7,7 +7,7 @@ from homeassistant.util import dt as dt_util
 
 from .entity import EnergyEntity
 
-DESCRIPTION = ButtonEntityDescription(key="chauffe_eau_boost", translation_key="chauffe_eau_boost", icon="mdi:water-boiler-alert")
+DESCRIPTION = ButtonEntityDescription(key="chauffe_eau_boost", translation_key="chauffe_eau_boost")
 
 
 async def async_setup_entry(hass, entry, async_add_entities):

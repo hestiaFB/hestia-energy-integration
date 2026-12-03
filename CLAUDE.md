@@ -1,13 +1,13 @@
 # Hestia Énergie — consignes pour Claude
 
-Intégration Home Assistant (domaine `hestia_energy`) : production, consommation, heures pleines et creuses, coût. Une des briques Hestia-FB. **En bêta**, publiée en pre-release (version dans `manifest.json`).
+Intégration Home Assistant (domaine `hestia_energy`) : production, consommation, heures pleines et creuses, coût. Une des briques Hestia-FB. **Stable depuis la 1.0.4** (3 décembre 2026) ; les bêtas suivantes sortent en pre-release (version dans `manifest.json`).
 
 ## Où est quoi
 - Dépôt : `hestiaFB/hestia-energy-integration`. Sur le PC de Frank : `~/Documents/Hestia-FB/hestia-energy`.
 - `custom_components/hestia_energy/` : le Python (`engine/`, `reader.py`, `coordinator.py`, `hub_view.py`…). Son dossier `frontend/` est **compilé** (ne pas l'éditer).
 - `frontend/` : le panneau Hestia-FB (TypeScript). `card/` : les cartes. `tests/`. `scripts/` (`tarifs_cre.py`, voir `scripts/LISEZMOI.md`).
 - `docs/PLAN-OPTIMISATION.md` : le plan d'optimisation avant publication, avec ses mesures. Lire avant de toucher au calcul.
-- Ce dépôt n'a pas de `RELEASES.md` : appliquer celui de `hestia-ecosysteme` (ou de Confort, identique).
+- `RELEASES.md` renvoie aux règles communes de `hestia-ecosysteme`.
 
 ## Règles à ne pas enfreindre
 1. **Le socle commun ne se modifie jamais ici.** Copié de `hestia-ecosysteme/socle/` : `socle.py`, `recorder_history.py`, `domain_migration.py`, `frontend/socle/*`, `frontend/tests/socle-i18n.test.mjs`, les polices de `custom_components/hestia_energy/frontend/` (`manrope-*`, `OFL.txt`), `tests/test_socle_copy.py` et, pour la carte, `card/scripts/ha-card-build.mjs` et `test-loading.mjs`. Pour le changer : dans `hestia-ecosysteme`, puis `socle/copier.sh` et `socle/verifier.sh`.
@@ -22,7 +22,7 @@ Intégration Home Assistant (domaine `hestia_energy`) : production, consommation
 pip install -r requirements-test.txt                      # Home Assistant épinglé, Python 3.14
 python -m unittest discover -s tests -p 'test_*.py'
 cd frontend && npm ci && npm run validate
-cd card && npm ci && npm run validate                     # la carte n'a pas encore de tests
+cd card && npm ci && npm run validate && npm run test:browser   # la carte dans un navigateur (Playwright)
 ```
 Node 22. La CI lance aussi `hassfest` et la validation HACS.
 

@@ -1,13 +1,14 @@
 {
   "name": "hestia-energy-card",
-  "version": "1.0.3b3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
     "build": "node scripts/build_card.mjs",
     "validate": "npm run check && npm run build",
-    "test:loading": "node scripts/test-loading.mjs"
+    "test:loading": "node scripts/test-loading.mjs",
+    "test:browser": "node tests/card.browser.mjs"
   },
   "dependencies": {
     "lit": "3.3.3"

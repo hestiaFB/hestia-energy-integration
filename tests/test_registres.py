@@ -178,7 +178,7 @@ class Service(unittest.TestCase):
     def test_an_automation_sets_the_contract(self):
         try:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-            from custom_components.hestia_energy import websocket
+            from custom_components.hestia_energy import services as websocket
             import voluptuous as vol
         except ImportError:
             self.skipTest("Home Assistant is not installed")

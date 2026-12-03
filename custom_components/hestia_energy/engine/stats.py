@@ -159,11 +159,6 @@ def days(series: Series, tz: tzinfo) -> dict[date, Total]:
     return dict(series.memo(("days", tz), lambda: _days(series, tz)))
 
 
-def local_hours(series: Series, tz: tzinfo) -> list[tuple[datetime, Hour]]:
-    """Each hour with its local start, worked out once for these hours."""
-    return series.memo(("local", tz), lambda: [(h.start.astimezone(tz), h) for h in series.hours])
-
-
 def _days(series: Series, tz: tzinfo) -> dict[date, Total]:
     out: dict[date, tuple] = {}
     for hour in series.hours:

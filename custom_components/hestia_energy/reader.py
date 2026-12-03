@@ -70,11 +70,9 @@ async def listen_prefs(hass: HomeAssistant, callback) -> Callable[[], None]:
 async def metadata(hass: HomeAssistant, ids: set[str]) -> dict[str, dict]:
     if not ids:
         return {}
-    try:
-        found = await get_instance(hass).async_add_executor_job(lambda: statistics.get_metadata(hass, statistic_ids=ids))
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.warning("Statistics metadata unavailable: %s", err)
-        return {}
+    # A failed read raises: the coordinator keeps its last figures and tries again (review of 3 Dec. 2026: an empty
+    # answer wiped the year).
+    found = await get_instance(hass).async_add_executor_job(lambda: statistics.get_metadata(hass, statistic_ids=ids))
     return {sid: dict(meta) for sid, (_, meta) in found.items()}
 
 
@@ -88,11 +86,8 @@ async def hourly(hass: HomeAssistant, ids: set[str], start: datetime, end: datet
         rows = statistics.statistics_during_period(hass, start, end, ids, "hour", UNITS, {"mean", "min", "max", "sum"})
         return {sid: Rows.of(values) for sid, values in rows.items()}
 
-    try:
-        return await get_instance(hass).async_add_executor_job(read)
-    except Exception as err:  # noqa: BLE001 - no statistics: the reports say so, nothing is invented
-        _LOGGER.warning("Statistics unavailable: %s", err)
-        return {}
+    # A failed read raises, as above: no statistics is an empty answer, a failure is not.
+    return await get_instance(hass).async_add_executor_job(read)
 
 
 # --- What the home has besides the Energy page (extensions, F1, 8.3) --------------------------------------------

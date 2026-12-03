@@ -8,7 +8,8 @@ from .const import API_KEY, DOMAIN
 from .coordinator import EnergyCoordinator
 from .panel import CARD_URL, async_setup_panel
 from .socle import async_remove_card
-from .websocket import async_setup_services, async_setup_websocket
+from .services import async_setup_services
+from .websocket import async_setup_websocket
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.BUTTON]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)

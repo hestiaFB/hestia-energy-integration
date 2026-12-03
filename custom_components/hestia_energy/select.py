@@ -7,7 +7,7 @@ from homeassistant.components.select import SelectEntity, SelectEntityDescriptio
 from .engine import water_heater as wh
 from .entity import EnergyEntity
 
-DESCRIPTION = SelectEntityDescription(key="chauffe_eau_mode", translation_key="chauffe_eau_mode", icon="mdi:water-boiler-auto",
+DESCRIPTION = SelectEntityDescription(key="chauffe_eau_mode", translation_key="chauffe_eau_mode",
                                       options=list(wh.MODES))
 
 

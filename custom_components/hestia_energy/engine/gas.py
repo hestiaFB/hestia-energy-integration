@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 
 from . import stats
-from .sources import GAS_ENERGY, GAS_VOLUME
+from .sources import GAS_VOLUME
 
 # What a cubic metre of gas gives in France, about (the bill gives the month's own coefficient).
 KWH_PER_M3 = 11.2
@@ -136,7 +136,3 @@ def summary(found: dict[date, Day], unit: str | None, price: float | None, contr
         "douze_mois": months,
         "douze_mois_euros": None if not months or any(e is None for e in whole) else round(sum(whole), 2),
     }
-
-
-def unit_word(unit: str | None) -> str:
-    return "m³" if unit == GAS_VOLUME else "kWh" if unit == GAS_ENERGY else ""

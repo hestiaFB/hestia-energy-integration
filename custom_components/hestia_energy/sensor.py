@@ -105,7 +105,7 @@ SENSORS = (
     # The water heater driven by Hestia (1.0.1b1, docs/chauffe-eau.md).
     EnergySensorDescription(
         key="chauffe_eau_reserve", translation_key="chauffe_eau_reserve", native_unit_of_measurement="%",
-        state_class=SensorStateClass.MEASUREMENT, icon="mdi:water-percent",
+        state_class=SensorStateClass.MEASUREMENT,
         # In Simulation, the household's own tank (1.0.1b5); the plan's one stays in the attributes.
         value=lambda d: _reserve(d.get("chauffe_eau") or {}),
         attributes=lambda d: {k: (d.get("chauffe_eau") or {}).get(k) for k in ("reserve_kwh", "capacite_kwh", "besoin_kwh", "plein_le")}

@@ -1,3 +1,25 @@
+## 1.0.4 — La première version stable
+
+### En bref
+
+Hestia Énergie sort de bêta. Cette version reprend tout ce qu’a apporté la 1.0.3b3 et corrige ce qu’une relecture complète du code a trouvé avant la sortie.
+
+### Corrections
+
+- **Une fuite d’eau n’est plus notifiée chaque minute.** Le titre de l’alerte change avec sa durée (« depuis 41 min », « depuis 42 min »…), et chaque nouveau titre partait comme une nouvelle alerte. Il n’y a plus qu’une notification par fuite, et une seule par appareil pour « Oublié ? ».
+- **Une lecture ratée des statistiques n’efface plus les chiffres.** Si Home Assistant ne répondait pas au bon moment, Énergie croyait qu’il n’y avait plus rien : les trois derniers jours tombaient à zéro, et après un calcul complet, l’année entière. Maintenant, Énergie garde les derniers chiffres et réessaie 5 minutes plus tard.
+- **Le coût « en option Base » est juste chez un foyer à plusieurs index** (plusieurs registres avec leur propre prix, issue 18). Le calcul en Base reprenait le prix de chaque registre au lieu du prix Base.
+- **Les heures creuses « 00:00-24:00 » comptent toute la journée.** Avant, « 24:00 » était lu comme minuit, et cette plage ne comptait aucune heure creuse. Une heure impossible (« 22:75 ») est maintenant refusée.
+- **L’action `hestia_energy.set_settings` est réservée aux administrateurs**, comme les réglages du panneau.
+- **Une carte en erreur ne redemande plus en boucle.** Quand Énergie ne répondait pas, chaque changement dans la maison relançait une demande. La carte attend maintenant 30 secondes entre deux essais.
+- **Au clavier, la fiche de détail de la carte s’ouvre, se parcourt et se ferme** (Échap), puis le curseur revient où il était. Il en va de même pour la question « Quitter sans enregistrer ? » du panneau.
+
+### Améliorations
+
+- **« Télécharger les diagnostics »** dans la page de l’intégration : un fichier à joindre à une issue, avec les compteurs trouvés, les extensions, les heures creuses et la fraîcheur des statistiques. Il ne contient aucun relevé, aucun prix et aucun lieu.
+- Les icônes des entités sont déclarées comme Home Assistant le demande, et changent avec leur état (heures creuses, chauffe-eau en marche…).
+- Un peu moins de travail pour Home Assistant pendant le calcul : la lecture des heures creuses se fait maintenant en arrière-plan.
+
 ## 1.0.3b3 — La réserve du chauffe-eau en eau chaude
 
 ### Corrections

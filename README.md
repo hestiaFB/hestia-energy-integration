@@ -15,7 +15,7 @@
 
 Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
 
-> **Préversion (bêta) 1.0.3b3.** Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Certains cas n’ont pas encore pu être vérifiés : voir [les limites de cette bêta](#limites).
+> **Version 1.0.4, la première stable.** Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Certains cas n’ont pas encore pu être vérifiés sur une vraie maison : voir [les limites](#limites).
 
 ![Hestia Énergie — l’électricité de la maison, expliquée en euros : la carte complète avec son horloge de la journée, la frise du lave-linge, entre « En ce moment » et « Ce mois-ci »](docs/images/hestia-energy-banner.png)
 
@@ -106,7 +106,7 @@ Hestia Énergie reconnaît seule HA Linky, linkytic, RTE Tempo, OpenDTU, Comwatt
 
 ## Langues
 
-Cette bêta parle **français**. L’assistant d’installation et les noms des entités existent aussi en anglais ; les cartes et l’onglet Énergie sont en français pour l’instant.
+Hestia Énergie parle **français**. L’assistant d’installation et les noms des entités existent aussi en anglais ; les cartes et l’onglet Énergie sont en français pour l’instant.
 
 Les valeurs des entités (Conseil, Période…) restent en français, pour que vos automatisations ne changent pas avec la langue.
 

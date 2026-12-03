@@ -301,9 +301,11 @@ class EnergyCoordinator:
     @callback
     def _alert(self, banner: dict | None) -> None:
         """A water leak or a forgotten device, sent at once to the phone the household chose (H7), once each time it
-        shows. Another integration's trouble never stops this one."""
+        shows. Another integration's trouble never stops this one. The title grows with the time (« depuis 41 min »):
+        what is alerted is the alert and its device, said before « depuis » (review of 3 Dec. 2026: one each minute)."""
         switch = {"fuite_eau": "notify_leak", "oublie": "notify_forgot"}
-        key = f"{banner['id']}:{banner['titre']}" if banner and banner.get("id") in switch else None
+        key = (f"{banner['id']}:{banner['titre'].rsplit(' depuis ', 1)[0]}"
+               if banner and banner.get("id") in switch else None)
         self._alerted &= {key} if key else set()
         service = self.settings.get("notify_service")
         if key is None or key in self._alerted or not service or not self.settings.get(switch[banner["id"]], True):
@@ -420,9 +422,8 @@ class EnergyCoordinator:
             self._built_with = built_with
         imports = self.home.of("import")
         # Every register of a period, as one (issue 18: winter and summer registers, a peak-day one).
-        peak = _together([r.series for r in imports if r.meter.period == "hp"])
-        offpeak = _together([r.series for r in imports if r.meter.period == "hc"])
-        self.offpeak_found = tariff.learn_offpeak(peak, offpeak, self.tz) if peak and offpeak else None
+        # Beside the loop: 28 days of hours read again each time (bench of 3 Dec. 2026, the longest step on the loop).
+        self.offpeak_found = await self.hass.async_add_executor_job(_learn_offpeak, imports, self.tz)
         # The off-peak hours the household typed come first (the bill may say a few minutes more or less, H7);
         # else those learned on the two meters.
         # Weekends and holidays: the household's choice, else what the meters showed (issue 18).
@@ -1132,6 +1133,13 @@ class EnergyCoordinator:
 
 def _merge(old: dict, fresh: dict, start: datetime) -> dict:
     return {sid: merge_rows(old.get(sid), fresh.get(sid), start) for sid in set(old) | set(fresh)}
+
+
+def _learn_offpeak(imports: list, tz) -> tariff.OffPeak | None:
+    """The off-peak hours shown by the peak and off-peak registers, each period's registers as one (issue 18)."""
+    peak = _together([r.series for r in imports if r.meter.period == "hp"])
+    offpeak = _together([r.series for r in imports if r.meter.period == "hc"])
+    return tariff.learn_offpeak(peak, offpeak, tz) if peak and offpeak else None
 
 
 def _together(series: list[stats.Series]) -> stats.Series | None:
