@@ -1,3 +1,9 @@
+## 1.0.5 — Le poêle à granulés laissé à Hestia Chauffage
+
+- Hestia Énergie ne lit plus Suivi Stock Pellet. Hestia Chauffage le lit déjà, et donne à Énergie ce que le poêle a coûté : c’est ce chiffre que montrent la carte Chauffage et le Bilan, comme avant.
+- Le « Prix du sac de granulés » quitte les Réglages d’Énergie : il se règle dans Hestia Chauffage, qui le lit aussi dans Suivi Stock Pellet. L’extension disparaît de la page Extensions, et le stock de granulés de la carte Chauffage d’Énergie, puisque Chauffage le montre sur ses propres cartes.
+- Un poêle déclaré en gaz dans la page Énergie reste reconnu : il n’est jamais compté comme le gaz de la maison.
+
 ## 1.0.4 — La première version stable
 
 Hestia Énergie sort de bêta. À partir de la page Énergie de Home Assistant, elle dit en euros ce que coûte la maison, ce qui tourne la nuit et ce qui ferait économiser. Tout est expliqué dans le [README](https://github.com/hestiaFB/hestia-energy-integration#readme).

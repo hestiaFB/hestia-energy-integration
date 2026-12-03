@@ -84,37 +84,6 @@ def over(learned: Learned | None, degree_days: dict[date, float], first: date, l
     return Heat(total, eur, counted)
 
 
-# --- The pellet stove (9.1), read from Suivi Stock Pellet ---------------------------------------------------------
-
-PELLET_KWH_PER_KG = 4.6   # the usual heat of a kilo of pellets; Suivi Stock Pellet gives its own when set
-
-
-def price_per_kg(spent_eur: float | None, bought_kg: float | None, bag_price: float | None,
-                 bag_kg: float | None) -> float | None:
-    """What a kilo of pellets costs: what the season's purchases cost (Suivi Stock Pellet), else the bag's price the
-    household gave. None when neither is known: kilos are then shown without euros, never as free."""
-    if spent_eur and bought_kg and bought_kg > 0:
-        return spent_eur / bought_kg
-    if bag_price and bag_kg and bag_kg > 0:
-        return bag_price / bag_kg
-    return None
-
-
-@dataclass(frozen=True)
-class Pellets:
-    kg: float
-    eur: float | None
-
-    def as_dict(self) -> dict:
-        return {"kg": round(self.kg, 1), "eur": None if self.eur is None else round(self.eur, 2)}
-
-
-def pellets(kg: float | None, per_kg: float | None) -> Pellets | None:
-    if kg is None:
-        return None
-    return Pellets(max(0.0, kg), None if per_kg is None else max(0.0, kg) * per_kg)
-
-
 # --- Heating now (9.5, palier 1): the thermostats that heat, and what they draw ------------------------------------
 
 @dataclass(frozen=True)

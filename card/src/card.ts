@@ -25,7 +25,6 @@ type Battery={decharge_w:number|null;charge_w:number|null;pourcent:number|null;c
 type Direct={achat_w:number|null;revente_w:number|null;soleil_w:number|null;maison_w:number|null;batterie?:Battery|null;periode:string|null;prix:number|null;couleur?:string|null;couleur_demain?:string|null;
  prochain_changement:{a:string;periode:string}|null;en_marche:Running[];bandeau:Banner;fuite:{minutes:number|null;debit:number};
  chauffage?:{pieces:{nom:string;w:number|null}[];w:number|null;euros_de_l_heure:number|null;sans_puissance:string[];poele:boolean}|null};
-type Stove={mois:{kg:number;eur:number|null}|null;saison:{kg:number;eur:number|null};prix_kg:number|null;sac_kg:number|null;stock_kg?:number|null;jours_restants?:number|null};
 type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolean;appareils?:boolean};direct?:Direct;
  jour?:Period;hier?:Period;mois?:Period;mois_an_dernier?:Period;projection:number|null;
  jusqu_ici?:{euros:number|null;kwh:number;hier_euros:number|null;hier_kwh:number;jusqu_a:string}|null;
@@ -45,7 +44,7 @@ type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolea
  soleil_jour?:{plus_fort:{h:number;kwh:number}|null;prix_evite:number|null;groupes:{nom:string;kwh:number}[]};
  appareils_jour?:{appareils:{nom:string;kwh:number;euros:number|null}[];mesure_kwh:number;maison_kwh:number;sans_prise_kwh:number|null;prix_moyen:number|null}|null;
  pointe?:{h:number;kw:number;part:number|null}|null;
- chauffage?:{etat:string;poele?:Stove|null};
+ chauffage?:{etat:string};
  usage?:Usage|null;chauffe_eau?:Heater|null;cout_chauffage?:HeatCost|null;gaz?:Gas|null};
 /** The gas of the Energy page (1.0.1b7, engine/gas.py): what the home burns and what it costs, never what for. */
 type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;euros:number|null;gaz_euros:number|null;abonnement_euros:number|null;fin_de_mois:number|null};
@@ -771,14 +770,14 @@ class HestiaEnergyCard extends LitElement {
 
  /** The heating is Hestia Chauffage's (Frank, 27 Nov. 2026): its own cost when it is there, else one line saying where. */
  private _heat(v:View,over:boolean){
-  if(v.cout_chauffage)return this._heatCost(v,v.cout_chauffage,over);
+  if(v.cout_chauffage)return this._heatCost(v.cout_chauffage,over);
   return this._ans({ic:'flame',c:'--nw-heat',subject:'Chauffage',period:'ce mois-ci',over,msg:'Cette carte a besoin de Hestia Chauffage',
    why:'Sans Hestia Chauffage, elle reste cachée sur le tableau de bord. Installée, elle dit ce que coûtent les radiateurs, le poêle et le gaz pour chauffer.'});
  }
 
  /** With Hestia Chauffage 1.1 or later: one cost of the heating, its own, shown as it is (Frank, 26 Nov. 2026). The
-     pellets in stock stay Énergie's (Suivi Stock Pellet). */
- private _heatCost(v:View,c:HeatCost,over:boolean){
+     pellets, their stock and their price are Hestia Chauffage's too (1.0.5, Frank, 3 Dec. 2026). */
+ private _heatCost(c:HeatCost,over:boolean){
   const m=c.mois,t=c.aujourdhui,y=c.hier;
   type Part={electrique_eur:number|null;granules_eur:number|null;electrique_kwh:number|null;granules_kg:number|null};
   // « Radiateurs 1,20 €, poêle 2,10 €. » : each part that heated, in euros when its price is known.
@@ -790,13 +789,10 @@ class HestiaEnergyCard extends LitElement {
   const days=this._enc('Aujourd\'hui et hier',html`Aujourd'hui <b>${t.chauffage_eur!=null?`${eur(t.chauffage_eur)} €`:'—'}</b> : ${say(t,false)}${y?html` Hier <b>${y.chauffage_eur!=null?`${eur(y.chauffage_eur)} €`:'—'}</b> : ${say(y,false)}`:nothing}`,nothing);
   const who=rows.length>1?this._enc('Qui chauffe',html`Ce mois-ci, ${say(m,false)}`,hb(rows,'--nw-heat')):nothing;
   const won=m.gagne_eur!=null&&m.gagne_eur>0?this._enc('Le poêle fait gagner',html`Ce mois-ci, <b>${eur(m.gagne_eur)} €</b> de moins qu'avec la même chaleur à l'électricité.`,nothing):nothing;
-  const st=v.chauffage?.poele,stock=st?.stock_kg,bags=stock!=null&&st?.sac_kg?Math.round(stock/st.sac_kg*10)/10:null;
-  const pellets=stock!=null?this._enc('Granulés en stock',stock<=0?html`<b>Plus de granulés</b> en stock.`
-    :html`Il reste <b>${bags!=null?`${num(bags,1)} sac${bags>1?'s':''} (${num(stock,0)} kg)`:`${num(stock,0)} kg`}</b>${st?.jours_restants!=null?html` : <b>environ ${st.jours_restants} jours</b> de poêle`:''}.`,nothing):nothing;
   const known=m.chauffage_eur!=null;
   return html`${this._ans({ic:'flame',c:'--nw-heat',subject:'Chauffage',period:'ce mois-ci',over,val:known?eur(m.chauffage_eur!):'—',unit:known?'€':'',cap:'pour se chauffer',
     why:html`Compté par <b>Hestia Chauffage</b>, au prix de chaque heure${m.jours<new Date().getDate()?` (${m.jours} jours connus)`:''}.${known?'':' Une partie n\'a pas encore de prix connu.'}`})}
-   <div class="encs">${days}${who}${won}${pellets}</div>`;
+   <div class="encs">${days}${who}${won}</div>`;
  }
 
  private _night(v:View,over:boolean){

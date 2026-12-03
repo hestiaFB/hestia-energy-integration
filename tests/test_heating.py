@@ -49,22 +49,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class PelletStove(unittest.TestCase):
-    """Frank's stove as Suivi Stock Pellet saw it on 7 Nov. 2026: 45 kg burnt this season, no purchase entered yet,
-    bags of 15 kg at 5 €."""
-
-    def test_the_bag_prices_the_kilo_when_no_purchase_is_entered(self):
-        per_kg = heating.price_per_kg(spent_eur=0, bought_kg=0, bag_price=5.0, bag_kg=15.0)
-        self.assertAlmostEqual(per_kg, 1 / 3)
-        self.assertEqual(heating.pellets(45.0, per_kg).as_dict(), {"kg": 45.0, "eur": 15.0})
-
-    def test_purchases_win_over_the_bag(self):
-        self.assertAlmostEqual(heating.price_per_kg(spent_eur=390, bought_kg=1050, bag_price=5.0, bag_kg=15.0), 390 / 1050)
-
-    def test_no_price_no_euros(self):
-        self.assertEqual(heating.pellets(45.0, heating.price_per_kg(0, 0, None, 15.0)).as_dict(), {"kg": 45.0, "eur": None})
-
-
 class HeatingNowTest(unittest.TestCase):
     """The thermostats copied at the lab on 7 Nov. 2026 at 20 h 32 (Versatile Thermostat's attributes)."""
 
