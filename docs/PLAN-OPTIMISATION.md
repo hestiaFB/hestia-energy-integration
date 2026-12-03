@@ -160,3 +160,26 @@ Ce qui a été fait, lot par lot :
 
 Restent hors de ce plan : `npm run test:loading` de la carte ne cherche que les cartes Météo et Confort (copié du
 socle) et échoue déjà sur baca66d.
+
+## Mesures du 3 décembre 2026 (1.0.4)
+
+Banc dans le cloud, sur une maison inventée : un an d'heures, deux compteurs HP et HC, revente, panneaux, chauffe-eau et
+12 appareils. Le processeur du cloud est 2 à 3 fois plus rapide qu'un HA Green. Les statistiques arrivent déjà rangées
+en colonnes, comme le fait `reader.hourly` dans le fil du Recorder.
+
+| Mesure | 1.0.3b3 | 1.0.4 |
+|---|---|---|
+| Calcul complet (au démarrage, chaque jour, à chaque changement de la page Énergie) | 0,75 s en tout | idem |
+| Calcul court (chaque heure) | 0,13 s en tout | idem |
+| Plus longue étape sur la boucle, calcul complet ou court (asyncio en debug) | 56 à 65 ms | 48 à 59 ms |
+| Mise à jour de chaque minute | 1 ms | 1 ms |
+| Page du panneau (`hub_view.build`) | 0,2 ms, 23 ko | idem |
+| Vue des cartes | 22 ko | idem |
+
+- La lecture des heures creuses sur 28 jours (`tariff.learn_offpeak`) se fait maintenant hors de la boucle
+  (`coordinator._learn_offpeak`). C'était la plus longue étape restée sur la boucle.
+- Sur un HA Green, la plus longue étape devrait rester sous 0,1 s à 0,15 s. À vérifier au labo avec
+  `hestia-labo/energie/`.
+- Pendant le calcul complet, la boucle peut attendre jusqu'à 0,2 s que le fil de calcul lâche Python (le GIL).
+  Ce temps ne vient pas d'une étape de la boucle : il baisserait en découpant le calcul en morceaux plus petits.
+  C'est une piste pour plus tard.

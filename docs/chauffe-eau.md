@@ -1,6 +1,6 @@
 # Le chauffe-eau piloté par Hestia Énergie
 
-*Nouveau dans la 1.0.1b1. Il démarre en **Simulation** : rien n’est commandé tant que vous ne le décidez pas.*
+*Il démarre en **Simulation** : rien n’est commandé tant que vous ne le décidez pas.*
 
 Un chauffe-eau électrique (un cumulus) est souvent le plus gros consommateur de la maison après le chauffage. Le chauffer au bon moment fait économiser sans rien changer au confort : au soleil quand les panneaux en donnent, en heures creuses sinon, jamais au moment où la maison tire déjà beaucoup.
 
@@ -18,9 +18,9 @@ Sans chauffe-eau mesuré, indiquez sa prise et sa puissance dans la page Chauffe
 
 Toutes les 5 minutes, Hestia refait le plan des 36 prochaines heures, quart d’heure par quart d’heure. Elle cherche la façon la moins chère d’avoir assez d’eau chaude pendant les plages où vous en tirez (par défaut de 6 h à 9 h et de 19 h à 23 h).
 
-Ces plages se règlent dans la page Chauffe-eau, sous « Quand on tire l’eau chaude » : par exemple le matin de 6 h à 9 h pour les douches, le soir de 19 h à 23 h. Le ballon doit être assez chaud dès le début de chacune : à l’heure du début, la réserve garde son minimum **plus** l’eau de la plage, chauffée avant. Si le minimum tient déjà, ce complément ne se paie jamais en heures pleines : seulement au prix le plus bas du contrat ou au soleil (depuis la 1.0.1b5). L’eau du jour est partagée à parts égales entre les plages et tirée régulièrement tout au long de chacune. Un quart du besoin compte comme les pertes du ballon, réparties sur toute la journée. Une heure seule (réglée avant la 1.0.1b3) compte comme une plage d’une heure.
+Ces plages se règlent dans la page Chauffe-eau, sous « Quand on tire l’eau chaude » : par exemple le matin de 6 h à 9 h pour les douches, le soir de 19 h à 23 h. Le ballon doit être assez chaud dès le début de chacune : à l’heure du début, la réserve garde son minimum **plus** l’eau de la plage, chauffée avant. Si le minimum tient déjà, ce complément ne se paie jamais en heures pleines : seulement au prix le plus bas du contrat ou au soleil. L’eau du jour est partagée à parts égales entre les plages et tirée régulièrement tout au long de chacune. Un quart du besoin compte comme les pertes du ballon, réparties sur toute la journée.
 
-### Une chauffe complète par jour (depuis la 1.0.3b1)
+### Une chauffe complète par jour
 
 Sans sonde, le pourcentage n’est qu’une estimation. Le seul repère sûr : **le thermostat coupe, le ballon est plein**. Hestia s’assure donc d’un plein au moins une fois par jour, au moment le moins cher. Dans l’ordre :
 
@@ -34,7 +34,7 @@ Les trois réglages du soleil (60 %, 10 minutes, 15 minutes) se changent dans la
 Pour chaque quart d’heure, Hestia connaît aussi :
 
 - **le prix** : heures pleines, heures creuses, base, la couleur Tempo du jour ;
-- **le soleil prévu**, seulement pour le dessin de la carte : la prévision de la page Énergie (Forecast.Solar, Solcast…), sinon les nuages annoncés par Hestia Météo, sinon le soleil habituel. Le plan ne compte jamais dessus : le 28 novembre et le 1er décembre 2026, un soleil prévu qui n’est pas venu a laissé un ballon presque vide ;
+- **le soleil prévu**, seulement pour le dessin de la carte : la prévision de la page Énergie (Forecast.Solar, Solcast…), sinon les nuages annoncés par Hestia Météo, sinon le soleil habituel. Le plan ne compte jamais dessus : un soleil prévu qui ne vient pas laisserait le ballon presque vide ;
 - **le reste de la maison** : ce qu’elle consomme d’habitude à cette heure, pour ne garder au chauffe-eau que le soleil en trop ;
 - **le disjoncteur** : jamais de chauffe qui ferait dépasser la puissance souscrite, marge comprise.
 
@@ -57,9 +57,9 @@ Les autres règles :
 
 Hestia estime l’eau chaude qui reste, en kWh et en pourcentage : la chauffe la remplit, les douches et les pertes la vident. Le besoin de chaque jour (semaine et week-end) s’apprend sur les 4 dernières semaines de mesures du chauffe-eau : c’est une journée **chargée**, celle que 8 jours sur 10 ne dépassent pas (une journée moyenne laissait le ballon vide un soir sur deux).
 
-Depuis la 1.0.3b3, la réserve compte **l’eau chaude** : 0 %, c’est l’eau qui sort tiède au robinet (le ballon en moyenne vers 35 °C), pas l’eau froide. Un ballon de 200 litres réglé à 65 °C garde environ 11,6 kWh au-dessus de l’eau froide, mais seulement 7 kWh d’eau chaude. Le minimum à garder se compte sur cette eau chaude. Il faut pour ça la contenance du ballon (sur sa plaque) et la température de son thermostat (page Chauffe-eau ; 60 °C si elle est laissée vide). Sans contenance, la réserve se compte comme avant.
+La réserve compte **l’eau chaude** : 0 %, c’est l’eau qui sort tiède au robinet (le ballon en moyenne vers 35 °C), pas l’eau froide. Un ballon de 200 litres réglé à 65 °C garde environ 11,6 kWh au-dessus de l’eau froide, mais seulement 7 kWh d’eau chaude. Le minimum à garder se compte sur cette eau chaude. Il faut pour ça la contenance du ballon (sur sa plaque) et la température de son thermostat (page Chauffe-eau ; 60 °C si elle est laissée vide). Sans contenance, la réserve se compte depuis l’eau froide.
 
-Depuis la 1.0.3b1, le besoin se lit aussi **entre deux coupures du thermostat** : ce qui a été chauffé pour revenir au plein, c’est ce que la maison a tiré entre les deux. Hestia garde le plus grand des deux besoins. Et tant qu’elle lit le chauffe-eau sur sa prise, l’estimation ne dit jamais « plein » avant la coupure (elle s’arrête à 97 %) : le 29 novembre, l’estimation disait 100 % une minute avant la vraie coupure, Hestia avait arrêté, et la coupure n’avait jamais été vue.
+Le besoin se lit aussi **entre deux coupures du thermostat** : ce qui a été chauffé pour revenir au plein, c’est ce que la maison a tiré entre les deux. Hestia garde le plus grand des deux besoins. Et tant qu’elle lit le chauffe-eau sur sa prise, l’estimation ne dit jamais « plein » avant la coupure (elle s’arrête à 97 %) : sinon, Hestia arrêterait la chauffe juste avant la vraie coupure, et ne verrait jamais le ballon plein.
 
 Sans sonde, c’est une **estimation** : Hestia ne voit pas l’eau tirée, seulement ce que le chauffe-eau consomme pour la réchauffer. Le minimum à garder (30 % par défaut) est une marge sur cette estimation.
 
@@ -103,14 +103,14 @@ Vous pouvez aussi écrire votre propre automatisation : suivez l’état du capt
 | **Chauffe-eau : chauffer** | Oui quand le chauffe-eau doit chauffer. Attributs : la raison, la phrase, le mode, `simulation`, la fin de la chauffe, la prochaine chauffe, la réserve, le plan |
 | **Chauffe-eau : réserve** | L’eau chaude qui reste, en % |
 | **Chauffe-eau : prochaine chauffe** | L’heure de la prochaine chauffe prévue |
-| **Chauffe-eau : mode** | Simulation, Automatique, Heures creuses, Vacances |
+| **Chauffe-eau : mode** | Simulation, Apprentissage, Automatique, Heures creuses, Vacances |
 | **Chauffe-eau : chauffer maintenant** | Un bouton : une chauffe jusqu’au plein |
 
 Ces entités n’existent que si Hestia a trouvé un chauffe-eau (ou sa prise et sa puissance).
 
 ## La carte
 
-Le format **Chauffe-eau** de la carte Hestia Énergie montre la réserve, « Plein il y a… » (la dernière coupure du thermostat), la phrase du moment, puis le dessin sur 48 heures (depuis la 1.0.3b1) : à gauche les 24 dernières heures telles qu’elles se sont passées (la réserve, les chauffes par couleur, le soleil en trop mesuré, les coupures du thermostat), « maintenant » au milieu, à droite les 24 prochaines heures du plan (la réserve en pointillés, les chauffes prévues plus claires, le soleil prévu). Puis les prochaines chauffes et le bilan des derniers jours.
+Le format **Chauffe-eau** de la carte Hestia Énergie montre la réserve, « Plein il y a… » (la dernière coupure du thermostat), la phrase du moment, puis le dessin sur 48 heures : à gauche les 24 dernières heures telles qu’elles se sont passées (la réserve, les chauffes par couleur, le soleil en trop mesuré, les coupures du thermostat), « maintenant » au milieu, à droite les 24 prochaines heures du plan (la réserve en pointillés, les chauffes prévues plus claires, le soleil prévu). Puis les prochaines chauffes et le bilan des derniers jours.
 
 ```yaml
 type: custom:hestia-energy-card
@@ -119,6 +119,6 @@ card: chauffe_eau
 
 ## Pour les autres briques
 
-L’interface `hass.data["hestia_energy_api"]` (version 1) gagne `water_heater()` : chauffer ou non, la raison, la réserve, la prochaine chauffe, le plan, le mode. C’est un ajout : rien ne change pour Hestia Chauffage.
+L’interface `hass.data["hestia_energy_api"]` (version 1) donne `water_heater()` : chauffer ou non, la raison, la réserve, la prochaine chauffe, le plan, le mode.
 
 [← Retour au README](../README.md)

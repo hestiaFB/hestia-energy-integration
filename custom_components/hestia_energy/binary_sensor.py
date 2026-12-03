@@ -68,7 +68,7 @@ BINARIES = (
         attributes=lambda d: {"quoi": _doubtful(d)[:20], "nombre": len(_doubtful(d))}),
     # On in « Simulation » too (its history shows what Hestia would have done); the blueprint follows it only outside it.
     EnergyBinaryDescription(
-        key="chauffe_eau", translation_key="chauffe_eau", icon="mdi:water-boiler",
+        key="chauffe_eau", translation_key="chauffe_eau",
         value=lambda d: None if not _heater(d) else bool(_heater(d).get("chauffer")),
         attributes=_heater_attributes, exists=lambda d: bool(d.get("chauffe_eau_trouve"))),
 )

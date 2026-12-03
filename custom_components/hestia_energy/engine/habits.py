@@ -125,7 +125,8 @@ def usage(home, contract, table, now: datetime, names: dict | None = None) -> di
     # The Base option over the same year, subscriptions included.
     base_more = None
     year = report.period(home, contract, table, start, end)
-    as_base = report.period(home, dataclasses.replace(contract, option=tariff.BASE, prices={}, colors={}, subscription_year=None),
+    as_base = report.period(home, dataclasses.replace(contract, option=tariff.BASE, prices={}, colors={}, subscription_year=None,
+                                                meter_prices={}),
                             table, start, end)
     if year.eur is not None and as_base.eur is not None:
         base_more = round(as_base.eur - year.eur, 2)

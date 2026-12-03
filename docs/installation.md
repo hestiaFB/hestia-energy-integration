@@ -15,7 +15,7 @@ Ajoutez le dépôt personnalisé `https://github.com/hestiaFB/hestia-energy-inte
 
 ## 2. Installer, puis redémarrer
 
-Installez **Hestia Energy**. C’est une préversion : cochez d’abord **Afficher les versions bêta** dans la fenêtre de téléchargement. Puis redémarrez Home Assistant.
+Installez **Hestia Energy**, puis redémarrez Home Assistant.
 
 **Résultat** : après le redémarrage, rien ne change encore à l’écran. C’est normal.
 

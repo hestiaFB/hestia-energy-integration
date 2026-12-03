@@ -42,7 +42,7 @@ type Settings={reglages:Record<string,unknown>;trouve:{option:Found<string>;offp
  margin:Found<number>;sac_kg:number|null;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
 
 const REPO='https://github.com/hestiaFB/hestia-energy-integration';
-const VERSION='1.0.3b3';
+const VERSION='1.0.4';
 const BLUEPRINT='https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url='+encodeURIComponent(REPO+'/blob/main/blueprints/automation/hestia_energy/piloter_chauffe_eau.yaml');
 const HEATER_MODES:[string,string,string][]=[['simulation','Simulation','Hestia montre ce qu’il ferait. Votre automatisation ne touche pas au chauffe-eau.'],
  ['apprentissage','Apprentissage','Chauffe en heures creuses, comme avant, le temps que Hestia apprenne le ballon (une semaine, et un plein vu). Il dit quand passer en Automatique.'],
@@ -166,7 +166,26 @@ export class HestiaEnergySetup extends LitElement {
   // Each page shows fresh figures (a device running, a source just mended): read again when the page changes.
   if(changed.has('route')&&this.hub&&this.loadedFor!==(this.route?.path??''))void this.load();
   if((changed.has('route')||changed.has('hub'))&&this.page()==='bilan'&&!this.months&&this.hass)void this.loadMonths();
+  // « Quitter sans enregistrer ? »: the focus goes to « Rester », stays in the question, and comes back after
+  // (review of 3 Dec. 2026).
+  if(changed.has('leaving')){
+   if(this.leaving!==undefined&&changed.get('leaving')===undefined){
+    const at=this.renderRoot instanceof ShadowRoot?this.renderRoot.activeElement:null;
+    this.opener=at instanceof HTMLElement?at:undefined;
+    this.renderRoot.querySelector<HTMLElement>('.dlg .act button')?.focus();
+   }else if(this.leaving===undefined){this.opener?.focus();this.opener=undefined;}
+  }
  }
+ private opener?:HTMLElement;
+ private leaveKey=(e:KeyboardEvent)=>{
+  if(e.key==='Escape'){e.stopPropagation();this.leaving=undefined;return;}
+  if(e.key!=='Tab')return;
+  const all=[...this.renderRoot.querySelectorAll<HTMLElement>('.dlg button')];if(!all.length)return;
+  const at=this.renderRoot instanceof ShadowRoot?this.renderRoot.activeElement:null,first=all[0],last=all[all.length-1];
+  if(e.shiftKey&&at===first){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&at===last){e.preventDefault();first.focus();}
+  else if(!all.includes(at as HTMLElement)){e.preventDefault();first.focus();}
+ };
  private async loadMonths(){
   this.months=[];
   const now=new Date(),start=new Date(now.getFullYear()-1,now.getMonth(),1),end=new Date(now.getFullYear(),now.getMonth(),0);
@@ -229,7 +248,7 @@ export class HestiaEnergySetup extends LitElement {
    extensions:()=>sub?this.extensionPage(h,sub):this.extensionsPage(h),bilan:()=>this.reviewPage(h),'a-propos':()=>this.aboutPage(h)};
   return html`<main>${(pages[p]??pages[''])()}</main>
    ${saveBar({count:this.count(),busy:this.saving,done:this.saved?'Enregistré':undefined,cancel:()=>{this.draft={};this.hcRows=undefined;},save:()=>void this.save()})}
-   ${this.leaving!==undefined?html`<div class="dlg"><div role="alertdialog" aria-modal="true" aria-label="Quitter sans enregistrer"><h2>Quitter sans enregistrer ?</h2>
+   ${this.leaving!==undefined?html`<div class="dlg" @keydown=${this.leaveKey}><div role="alertdialog" aria-modal="true" aria-label="Quitter sans enregistrer"><h2>Quitter sans enregistrer ?</h2>
     <p>Vos modifications de cette page seront perdues.</p><div class="act"><button @click=${()=>{this.leaving=undefined;}}>Rester</button>
     <button class="primary" @click=${()=>{const to=this.leaving!;this.leaving=undefined;this.draft={};this.hcRows=undefined;this.show(to);}}>Quitter sans enregistrer</button></div></div></div>`:nothing}`;
  }

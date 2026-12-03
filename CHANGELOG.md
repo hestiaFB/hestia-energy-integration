@@ -1,3 +1,16 @@
+## 1.0.4 — La première version stable
+
+Hestia Énergie sort de bêta. À partir de la page Énergie de Home Assistant, elle dit en euros ce que coûte la maison, ce qui tourne la nuit et ce qui ferait économiser. Tout est expliqué dans le [README](https://github.com/hestiaFB/hestia-energy-integration#readme).
+
+Depuis la 1.0.3b3 :
+
+- Une fuite d’eau n’est plus notifiée chaque minute.
+- Une lecture ratée des statistiques ne fait plus disparaître les chiffres.
+- Le coût en option Base est juste avec plusieurs index, et « 00:00-24:00 » compte toute la journée en heures creuses.
+- L’action `hestia_energy.set_settings` est réservée aux administrateurs.
+- La carte ne redemande plus en boucle quand Énergie ne répond pas, et sa fiche de détail se ferme au clavier.
+- Nouveau : « Télécharger les diagnostics », un fichier à joindre à une issue, sans aucun relevé ni prix.
+
 ## 1.0.3b3 — La réserve du chauffe-eau en eau chaude
 
 ### Corrections

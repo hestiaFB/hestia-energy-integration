@@ -92,7 +92,8 @@ class Range:
 
     @property
     def minutes(self) -> int:
-        return (self.end - self.start) % 1440
+        # « 00:00-24:00 » (end 1440) is the whole day, not none of it.
+        return self.end - self.start if self.start <= self.end else self.end + 1440 - self.start
 
 
 # Weekends and public holidays: some offers (Enercoop « 2 saisons », issue 18) are off-peak all day long.
@@ -124,17 +125,28 @@ def rest_day(day: date) -> bool:
 def parse_offpeak(text: str | None) -> OffPeak | None:
     """The off-peak hours the household typed (« 22:00-06:00 », « 1:30-7:30, 12:30-14:30 »), or None."""
     import re
+    def minutes(x: str) -> int | None:
+        h, _, m = x.replace("h", ":").partition(":")
+        hour, minute = int(h), int(m or 0)
+        # Review of 3 Dec. 2026: « 22:75 » was taken, « 24:00 » read as midnight (« 00:00-24:00 » was no off-peak hour).
+        if minute > 59 or hour > 24 or (hour == 24 and minute):
+            return None
+        return hour * 60 + minute
+
     ranges = []
     for a, b in re.findall(r"(\d{1,2}[:h]\d{0,2})\s*-\s*(\d{1,2}[:h]\d{0,2})", text or ""):
-        def minutes(x: str) -> int:
-            h, _, m = x.replace("h", ":").partition(":")
-            return int(h) % 24 * 60 + int(m or 0)
-        ranges.append(Range(minutes(a), minutes(b)))
+        start, end = minutes(a), minutes(b)
+        if start is None or end is None:
+            continue
+        # 24:00 ends the day (1440); as a start it is midnight (« 24:00-06:00 »).
+        ranges.append(Range(start % 1440, end))
     return OffPeak(tuple(ranges), "réglage") if ranges else None
 
 
 def clock(minute: int) -> str:
     """« 0 h 10 », « 22 h » (PHRASES.md rule 7: a change of price is said to the minute)."""
+    if minute == 1440:
+        return "24 h"
     h, m = divmod(minute % 1440, 60)
     return f"{h} h {m:02d}" if m else f"{h} h"
 

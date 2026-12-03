@@ -206,7 +206,8 @@ def contract_month(home: Home, contract: Contract, table: dict, now: datetime, m
     if total > 0:
         out["part_hc"] = round(kwh[tariff.HC] / total, 3)
     if base_price is not None:
-        base = report.period(home, dataclasses.replace(contract, option=tariff.BASE, prices={}, colors={}, subscription_year=None), table, month.start, month.end)
+        base = report.period(home, dataclasses.replace(contract, option=tariff.BASE, prices={}, colors={}, subscription_year=None,
+                                                meter_prices={}), table, month.start, month.end)
         out["base_euros"] = _r(base.eur)
         if hp is not None and hc is not None and hp > hc:
             out["seuil_hc"] = round(max(0.0, (hp - base_price) / (hp - hc)), 3)

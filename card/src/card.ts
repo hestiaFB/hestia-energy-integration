@@ -1,4 +1,4 @@
-import {LitElement,html,svg,nothing,unsafeCSS,type TemplateResult} from 'lit';
+import {LitElement,html,svg,nothing,unsafeCSS,type PropertyValues,type TemplateResult} from 'lit';
 import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import charte from './ui/hestia-charte.css';
 import energy from './energy.css';
@@ -211,11 +211,13 @@ class HestiaEnergyCard extends LitElement {
  set hass(hass:Hass){
   const other=this._hass?.connection!==hass.connection;
   this._hass=hass;
-  if(other||!this._stop)this._follow();
+  // A new try already waits (after an error or a reload): each change of state must not cut it short (review of
+  // 3 Dec. 2026: a card in error asked again at every change of the home).
+  if(other||(!this._stop&&this._again===undefined))this._follow();
  }
  connectedCallback(){super.connectedCallback();this._follow();}
  disconnectedCallback(){super.disconnectedCallback();this._unfollow();}
- private _unfollow(){this._stop?.();this._stop=undefined;window.clearTimeout(this._again);}
+ private _unfollow(){this._stop?.();this._stop=undefined;window.clearTimeout(this._again);this._again=undefined;}
  private _follow(){
   this._unfollow();
   if(!this._hass||!this.isConnected)return;
@@ -237,8 +239,36 @@ class HestiaEnergyCard extends LitElement {
   if(card==='tuile')return this._tile(v);
   if(card==='conseils')return this._advice(v);
   if(card!=='complete')return html`<ha-card>${this._detail(v,card as Rubric,false)}</ha-card>`;
-  return html`${this._full(v)}${this._open?html`<div class="ov" @click=${(e:Event)=>{if(e.target===e.currentTarget)this._open=undefined;}}
-   @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape')this._open=undefined;}}><ha-card class="sheet" role="dialog" aria-modal="true">${this._detail(v,this._open,true)}</ha-card></div>`:nothing}`;
+  return html`${this._full(v)}${this._sheet(v)}`;
+ }
+
+ /** The detail sheet over the card: the focus goes in (its « Fermer »), stays in while it is open (Tab goes round), and
+     comes back to what opened it (review of 3 Dec. 2026: with the keyboard it could not be closed). */
+ private _sheet(v:View){
+  if(!this._open)return nothing;
+  return html`<div class="ov" @click=${(e:Event)=>{if(e.target===e.currentTarget)this._open=undefined;}} @keydown=${this._sheetKey}>
+   <ha-card class="sheet" role="dialog" aria-modal="true" tabindex="-1">${this._detail(v,this._open,true)}</ha-card></div>`;
+ }
+ private _opener?:HTMLElement;
+ private _sheetKey=(e:KeyboardEvent)=>{
+  if(e.key==='Escape'){e.stopPropagation();this._open=undefined;return;}
+  if(e.key!=='Tab')return;
+  const sheet=this.renderRoot.querySelector<HTMLElement>('.sheet');if(!sheet)return;
+  const all=[...sheet.querySelectorAll<HTMLElement>('button,[href],input,select,[tabindex]:not([tabindex="-1"])')].filter(el=>!el.hasAttribute('disabled'));
+  if(!all.length){e.preventDefault();sheet.focus();return;}
+  const first=all[0],last=all[all.length-1],at=(this.renderRoot as ShadowRoot).activeElement;
+  if(e.shiftKey&&(at===first||at===sheet)){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&at===last){e.preventDefault();first.focus();}
+ };
+ protected updated(changed:PropertyValues){
+  super.updated(changed);
+  if(!changed.has('_open'))return;
+  if(this._open&&!changed.get('_open')){
+   const at=(this.renderRoot as ShadowRoot).activeElement;
+   this._opener=at instanceof HTMLElement?at:undefined;
+   const sheet=this.renderRoot.querySelector<HTMLElement>('.sheet');
+   (sheet?.querySelector<HTMLElement>('.d-close')??sheet)?.focus();
+  }else if(!this._open){this._opener?.focus();this._opener=undefined;}
  }
 
  private _name(){return this._config.name??'Maison';}
@@ -683,8 +713,7 @@ class HestiaEnergyCard extends LitElement {
   const why=all.length?`${all.length>1?`${all.length} conseils tirés`:'Un conseil tiré'} de vos 12 derniers mois, du plus rentable au moins rentable.`:'Hestia regarde chaque jour vos habitudes et votre contrat ; un conseil apparaîtra ici dès qu’il vaut la peine.';
   return html`<ha-card>${this._ans({ic:'home',c:'--nw-home',subject:'Pour économiser',period:'à froid, en euros',...hero,why,over:false})}
    <div class="pistes">${all.map(p=>this._piste(p))}${this._ups(v)}</div></ha-card>
-   ${this._open?html`<div class="ov" @click=${(e:Event)=>{if(e.target===e.currentTarget)this._open=undefined;}}
-    @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape')this._open=undefined;}}><ha-card class="sheet" role="dialog" aria-modal="true">${this._detail(v,this._open,true)}</ha-card></div>`:nothing}`;
+   ${this._sheet(v)}`;
  }
 
  /* ── 3 · The detail cards: the answer header, then the panels ── */

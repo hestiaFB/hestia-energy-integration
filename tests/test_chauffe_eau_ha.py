@@ -171,6 +171,20 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(found["mode"], "simulation")
         self.assertIsInstance(found["plan"], list)
 
+    async def test_the_diagnostics_give_no_reading_and_no_price(self):
+        from custom_components.hestia_energy.diagnostics import async_get_config_entry_diagnostics
+        import json
+        entry, _ = await self.setup({"price_hp": 0.27, "notify_service": "notify.telephone"})
+        found = await async_get_config_entry_diagnostics(self.hass, entry)
+        self.assertEqual(found["reglages"]["price_hp"], "**REDACTED**")
+        self.assertEqual(found["reglages"]["notify_service"], "**REDACTED**")
+        self.assertIn("sensor.maison_hp", found["statistiques"])
+        self.assertGreater(found["statistiques"]["sensor.maison_hp"]["heures"], 24 * 40)
+        self.assertTrue(found["pret"])
+        text = json.dumps(found, default=str)
+        self.assertNotIn("0.27", text)
+        self.assertNotIn("telephone", text)
+
     async def test_a_minute_is_quick(self):
         _, c = await self.setup()
         c.heater.replan()
