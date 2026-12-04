@@ -364,6 +364,8 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(curve), 48)
         sunny = [p for p in curve if p[4] == "soleil"]
         self.assertEqual(len(sunny), 1)
+        # 1.1.0: the kWh heated, for the card's clock: 2.4 kW over 30 minutes.
+        self.assertAlmostEqual(sunny[0][6], 1.2, places=1)
         self.assertEqual(sunny[0][1], 50)
         self.assertGreater(sunny[0][2], 2.5)
         self.assertIsNone(curve[0][1])
@@ -373,7 +375,7 @@ class InventedHome(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(h.past), 2)
         c._update_live()
         found = c.data["chauffe_eau"]
-        for key in ("passe", "pleins", "soleil_maintenant", "besoin_coupures_kwh", "plein_reel_le"):
+        for key in ("passe", "pleins", "soleil_maintenant", "besoin_coupures_kwh", "plein_reel_le", "mois"):
             self.assertIn(key, found)
         self.assertEqual(len(found["passe"]), 48)
 

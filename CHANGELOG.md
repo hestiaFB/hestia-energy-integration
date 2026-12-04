@@ -1,8 +1,10 @@
-## 1.1.0 — Le bandeau du haut : une tuile par énergie
+## 1.1.0 — Le bandeau du haut et la nouvelle carte Chauffe-eau
 
 ### Nouveautés
 
 - **Carte complète, à côté de l’horloge** : sous « Aujourd’hui », une tuile par énergie mesurée, depuis minuit. En gros, la quantité (kWh, litres), dessous l’argent, puis le détail. **Soleil** : produit, utilisé à la maison et revendu, et ce qu’il vous a fait gagner. **Électricité** : achetée, son coût, et ce qui l’a été en heures pleines ou creuses. **Gaz** et **eau** : seulement si leur compteur est dans la page Énergie, avec leur coût.
+- **Carte Chauffe-eau, refaite comme la carte complète** : une horloge qui tourne avec l’heure (en haut, maintenant ; à gauche, les 9 dernières heures ; à droite, les 15 prochaines), avec les chauffes et l’eau chaude en réserve. À côté, en une phrase, ce qui se passe, puis trois tuiles du jour : **Eau chaude** (la réserve), **Chauffé** (kWh, coût, au soleil ou en heures creuses) et **Prévu** (la prochaine chauffe).
+- **« Ce qu’il a coûté »**, sur la carte Chauffe-eau : aujourd’hui, la semaine ou le mois, au choix, avec les marches forcées à part. Le graphique des 48 heures reste en bas de la carte.
 
 ### Améliorations
 
