@@ -31,6 +31,33 @@ def _r(value: float | None, n: int = 2) -> float | None:
 
 # --- Soleil · aujourd'hui ---------------------------------------------------------------------------------------
 
+def banner_today(today: dict, sun: bool, avoided: float | None, water: dict | None, gas: dict | None) -> list[dict]:
+    """« Aujourd'hui », the card's banner (1.1.0, Frank on 4 Dec. 2026): one tile per energy measured, since midnight,
+    the quantity first and the euros under it. The sun: produced, what the home used and what was sold, and what it
+    gained (the purchase it avoided, at `avoided` or the day's mean price, plus the resale). The electricity bought and
+    its cost, the subscription of the day included. The gas and the water when their meter is on the Energy page."""
+    out = []
+    produced, sent = today.get("soleil_kwh"), today.get("revendu_kwh") or 0.0
+    if sun and produced is not None and produced >= 0.05:
+        used = None if today.get("soleil_garde") is None else max(0.0, produced - sent)
+        bought, energy = today.get("kwh_achetes") or 0.0, today.get("euros_energie")
+        price = avoided if avoided is not None else (energy / bought if energy is not None and bought > 0.1 else None)
+        resale = today.get("revendu_euros")
+        gain = None if used is None or price is None else round(used * price + (resale or 0.0), 2)
+        out.append({"id": "soleil", "kwh": round(produced, 1), "euros": gain,
+                    "utilise_kwh": None if used is None else round(used, 1), "revendu_kwh": round(sent, 1)})
+    if today.get("kwh_achetes") is not None:
+        out.append({"id": "electricite", "kwh": round(today["kwh_achetes"], 1), "euros": today.get("euros")})
+    found = (gas or {}).get("aujourdhui")
+    if found is not None:
+        out.append({"id": "gaz", "kwh": found["kwh"], "euros": found["euros"]})
+    if water is not None and water.get("jour_l") is not None:
+        price = water.get("prix_m3")
+        out.append({"id": "eau", "litres": water["jour_l"],
+                    "euros": None if price is None else round(water["jour_l"] / 1000 * price, 2)})
+    return out
+
+
 def sun_today(hours: list[dict]) -> dict | None:
     """The hour the sun gave most today (« entre 11 h et midi : 1,4 kWh »)."""
     best = max((h for h in hours if h.get("soleil")), key=lambda h: h["soleil"], default=None)
