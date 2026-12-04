@@ -1,3 +1,16 @@
+## 1.1.0 — Le bandeau du haut : une tuile par énergie
+
+### Nouveautés
+
+- **Carte complète, à côté de l’horloge** : sous « Aujourd’hui », une tuile par énergie mesurée, depuis minuit. En gros, la quantité (kWh, litres), dessous l’argent, puis le détail. **Soleil** : produit, utilisé à la maison et revendu, et ce qu’il vous a fait gagner. **Électricité** : achetée, son coût, et ce qui l’a été en heures pleines ou creuses. **Gaz** et **eau** : seulement si leur compteur est dans la page Énergie, avec leur coût.
+
+### Améliorations
+
+- Le prix du kWh du moment passe dans « Votre contrat, bien utilisé ». « Heure la plus chargée » reste dans sa carte.
+- La légende de l’horloge est plus courte : heures pleines, heures creuses, soleil produit, hier à la même heure.
+
+Cette version reprend aussi tout ce qu’apportaient les bêtas 1.1.0b1 (Énergie lit « Ma maison », l’étiquette de votre maison) et 1.1.0b2 (la marche forcée se voit sur le graphique du chauffe-eau).
+
 ## 1.1.0b2 — La marche forcée se voit sur le graphique du chauffe-eau
 
 ### Corrections

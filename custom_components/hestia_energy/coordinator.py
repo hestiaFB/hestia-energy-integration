@@ -735,8 +735,10 @@ class EnergyCoordinator:
             "a_regler": [{"quoi": f["id"], "stat": f.get("stat")} for f in to_mend],
             "heures": {"aujourdhui": hours_today, "hier": _hours(home, local.date() - timedelta(days=1))},
             "veille_historique": nights,
-            "eau": _water(home, now, self.settings.get("water_price")),
-            "gaz": self._gas(home, local),
+            "eau": (water := _water(home, now, self.settings.get("water_price"))),
+            "gaz": (gas_view := self._gas(home, local)),
+            # « Aujourd'hui », the card's banner (1.1.0): one tile per energy measured.
+            "aujourdhui": cards.banner_today(today.as_dict(), bool(home.sun), avoided, water, gas_view),
             "panneaux": panels,
             # The detail cards, one period each (maquette des cartes 2): the sun today, the devices today, the peak today.
             "soleil_jour": {"plus_fort": cards.sun_today(hours_today), "prix_evite": avoided,

@@ -290,6 +290,15 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .cstat b { font-size:var(--nw-fs-value); font-weight:300; letter-spacing:-.04em; line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums;
   color:color-mix(in oklab, var(--c) 55%, var(--nw-fg)); }
 .cstat small { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+/* « Aujourd'hui » (1.1.0): one tile per energy, the quantity in big, the euros, then what it splits into. */
+.cday { margin:8px 0 -2px; font-size:var(--nw-fs-small); font-weight:650; color:var(--nw-fg2); }
+.cstat span i { display:inline-block; width:9px; height:9px; border-radius:3px; background:var(--c); margin-right:7px; vertical-align:0; }
+.cstat b small.u { font-size:.55em; color:inherit; letter-spacing:0; }
+.cstat small strong { color:var(--nw-fg); font-weight:650; }
+.cbar { display:flex; gap:0; height:6px; border-radius:3px; overflow:hidden; margin-top:8px; background:var(--nw-line); }
+.cbar i { display:block; height:100%; }
+.cbk { display:flex; flex-wrap:wrap; gap:2px 10px; margin-top:5px; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.cbk span { display:inline-flex; align-items:center; gap:5px; } .cbk i { width:8px; height:8px; border-radius:2px; }
 .clock .nw-legend { justify-content:flex-start; }
 @container (min-width:680px) {
  .clock { flex-direction:row; gap:28px; }
