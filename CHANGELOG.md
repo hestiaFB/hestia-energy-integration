@@ -13,6 +13,13 @@ Pour l'issue 49 : une batterie virtuelle comme celle d'Urban Solar ou de MyLight
   - l'année : la charge et la reprise les plus fortes, et la part des achats payés au prix plein, avec et sans la batterie.
 - Dans le bandeau de la carte complète, la tuile Soleil dit « mis de côté » au lieu de « revendus ».
 
+### Améliorations
+
+- **« Ma maison »** (nouvelle copie du socle commun, 1.28, issues 54 et 55) :
+  - une réponse « Aucun » pour les travaux d'isolation et pour l'appoint ;
+  - le choix « Une pompe à chaleur eau-eau ou géothermique » ;
+  - les fenêtres sur huit côtés, avec leur azimut en degrés si on le connaît.
+
 Les autres chiffres d'Énergie, comme le coût du jour et le Bilan, comptent encore les achats au prix normal.
 
 ## 1.2.0b1 — Le compteur de gaz lu en direct, pour Hestia Chauffage
