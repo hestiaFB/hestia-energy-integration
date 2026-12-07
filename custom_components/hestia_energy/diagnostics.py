@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 
 TO_REDACT = {"price_hp", "price_hc", "price_base", "subscription", "export_price", "gas_price", "gas_subscription",
-             "weather_place", "notify_service", "prix", "abonnement"}
+             "weather_place", "notify_service", "prix", "abonnement", "vbat_kwh", "vbat_price"}
 
 
 def _series(rows: dict) -> dict[str, dict[str, Any]]:

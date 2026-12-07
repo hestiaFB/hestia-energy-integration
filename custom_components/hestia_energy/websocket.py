@@ -20,7 +20,7 @@ VIEW_VERSION = 1
 # out of their view (33 kB → about 10 kB; audit of 9 Nov. 2026).
 CARD_KEYS = ("pret", "palier", "equipement", "direct", "jour", "hier", "mois", "mois_an_dernier", "projection", "jusqu_ici",
              "dernier_jour", "pistes", "veille", "veille_historique", "heures_creuses", "contrat", "heures", "eau",
-             "chauffage", "panneaux", "soleil_jour", "appareils_jour", "pointe", "usage", "chauffe_eau", "cout_chauffage", "gaz", "economies", "etiquette", "aujourdhui")
+             "chauffage", "panneaux", "soleil_jour", "appareils_jour", "pointe", "usage", "chauffe_eau", "cout_chauffage", "gaz", "economies", "etiquette", "aujourdhui", "batterie_virtuelle")
 
 
 def _coordinator(hass):
@@ -202,6 +202,12 @@ SETTINGS = vol.Schema({
     vol.Optional("gas_price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=2))),
     vol.Optional("gas_subscription"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=500))),
     vol.Optional("gas_kwh_m3"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=5, max=15))),
+    # 1.2.0b2, the virtual battery (issue 49): its supplier (None: none), the bill's level and date, a kWh taken back
+    vol.Optional("vbat_provider"): vol.Any(None, vol.In(("urban_solar", "mylight", "autre"))),
+    vol.Optional("vbat_kwh"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
+    vol.Optional("vbat_date"): vol.Any(None, vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}$"))),
+    vol.Optional("vbat_price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=1))),
+    vol.Optional("vbat_sensor"): vol.Any(None, vol.All(str, vol.Match(r"^(sensor|input_number)\.[a-z0-9_]+$"))),
     # the Hestia Weather place (its entry id) that gives the cold; None: the only one, or the first
     vol.Optional("weather_place"): vol.Any(None, vol.All(str, vol.Length(min=1, max=64))),
     # 1.0.1b3: the home battery's charge sensor (%) and its usable kWh; None: found and learned by Hestia
@@ -231,7 +237,8 @@ SETTINGS = vol.Schema({
 KEYS = ("kva", "margin", "export_price", "option", "notify_service", "notify_hour", "offpeak", "offpeak_weekend", "offer", "price_hp",
         "price_hc", "price_base", "subscription", "water_price", "stove_fuel", "notify_day", "notify_week", "notify_month",
         "notify_leak", "notify_forgot", "groups", "extensions", "weather_place", "chauffe_eau",
-        "battery_soc", "battery_kwh", "gas_price", "gas_subscription", "gas_kwh_m3")
+        "battery_soc", "battery_kwh", "gas_price", "gas_subscription", "gas_kwh_m3",
+        "vbat_provider", "vbat_kwh", "vbat_date", "vbat_price", "vbat_sensor")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hestia_energy/settings"})

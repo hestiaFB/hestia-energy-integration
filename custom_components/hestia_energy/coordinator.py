@@ -28,6 +28,7 @@ from .const import DOMAIN
 from .engine import battery as engine_battery
 from .engine import water_heater as engine_heater
 from .gas_live import GasLive
+from .engine import virtual_battery
 from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, house, hub, label, solar, home as engine_home, live, phrases, report, sources, stats, tariff
 from .engine.rows import Rows, merge as merge_rows
 
@@ -55,6 +56,9 @@ DEFAULTS = {"kva": None, "option": None, "margin": 0.1, "watched": {"seche_servi
             # The gas bill's own lines (engine/gas.py), taxes included, each left empty until typed: the price of a
             # kWh (else the Energy page's), the subscription of a month (the CTA included), the kWh in a cubic metre.
             "gas_price": None, "gas_subscription": None, "gas_kwh_m3": None,
+            # 1.2.0b2, the virtual battery (engine/virtual_battery.py, issue 49): the supplier (None: no battery), the
+            # level on the last bill and its date (ISO), the price of a kWh taken back, a sensor of its level (kWh).
+            "vbat_provider": None, "vbat_kwh": None, "vbat_date": None, "vbat_price": None, "vbat_sensor": None,
             # What a stove declared as gas in the Energy page burns: « pellets », « gas », or None (not said yet).
             "stove_fuel": None,
             # The Hestia Weather place that gives the cold of each day (its entry id); None: the only one, or the first.
@@ -472,6 +476,7 @@ class EnergyCoordinator:
         prices, export_price = self._prices(now), self._export_price()
         self.page_prices = dict(prices)
         self.gas_page_prices = self._gas_page_prices()
+        self.vbat_sensor_kwh = self._vbat_sensor()
         self.panel_names = {c: solar.panel_name(_friendly(self.hass, c)) for c in self.extras["channels"]}
         self.device_names = {m.stat: _device_name(_friendly(self.hass, m.stat)) for m in self.page.devices if not m.name}
         self.inverter_silent = self._inverter_silent()
@@ -619,6 +624,23 @@ class EnergyCoordinator:
                 out[meter.stat] = value
         return out
 
+    def _vbat_sensor(self) -> float | None:
+        """The virtual battery's level read on the sensor chosen in Réglages, in kWh (from Wh, kWh or MWh)."""
+        state = self.hass.states.get(self.settings.get("vbat_sensor") or "")
+        if state is None:
+            return None
+        factor = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0}.get(state.attributes.get("unit_of_measurement"))
+        value = _number(state)
+        return None if factor is None or value is None else value * factor
+
+    def _virtual_battery(self, home, now: datetime) -> dict | None:
+        """The virtual battery, from the page's sending and buying (worker thread: plain Python)."""
+        setting = virtual_battery.Setting.of(self.settings, getattr(self, "vbat_sensor_kwh", None))
+        if setting is None:
+            return None
+        found = virtual_battery.follow(setting, home.sent, home.bought, home.sun, self.contract, self.table, self.tz, now)
+        return found or {"fournisseur": setting.provider, "manque": "niveau" if home.sent else "revente"}
+
     def _gas(self, home, local: datetime) -> dict | None:
         """The gas of the Energy page, like the electricity: this month, the bill, the twelve months (engine/gas.py).
         Never what it is used for: the heating's share is Hestia Heating's. A stove declared as gas is the stove's."""
@@ -742,6 +764,8 @@ class EnergyCoordinator:
             "veille_historique": nights,
             "eau": (water := _water(home, now, self.settings.get("water_price"))),
             "gaz": (gas_view := self._gas(home, local)),
+            # The virtual battery (1.2.0b2, issue 49): None without one.
+            "batterie_virtuelle": self._virtual_battery(home, now),
             # « Aujourd'hui », the card's banner (1.1.0): one tile per energy measured.
             "aujourdhui": cards.banner_today(today.as_dict(), bool(home.sun), avoided, water, gas_view),
             "panneaux": panels,

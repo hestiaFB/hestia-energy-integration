@@ -46,7 +46,7 @@ type Found<V>={valeur:V|null;source:string|null};
 type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;euros:number|null;gaz_euros:number|null;abonnement_euros:number|null;fin_de_mois:number|null};
  douze_mois:{mois:string;q:number;euros:number|null}[];douze_mois_euros:number|null};
 type Settings={reglages:Record<string,unknown>;trouve:{option:Found<string>;offpeak:Found<[string,string][]>;offpeak_weekend?:Found<string>;kva:Found<number>;offer:Found<string>;
- tarif_bleu:{hp?:number|null;hc?:number|null;base?:number|null;abonnement:number|null};prix_page:Record<string,number>;export_price:Found<number>;water_price:Found<number>;gas_price?:Found<number>;gas_unit?:string|null;
+ tarif_bleu:{hp?:number|null;hc?:number|null;base?:number|null;abonnement:number|null};prix_page:Record<string,number>;export_price:Found<number>;water_price:Found<number>;gas_price?:Found<number>;gas_unit?:string|null;vbat_capteurs?:{id:string;nom:string}[];
  margin:Found<number>;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
 
 const REPO='https://github.com/hestiaFB/hestia-energy-integration';
@@ -497,6 +497,27 @@ export class HestiaEnergySetup extends LitElement {
  }
 
  /* ── Réglages (H7) ── */
+ /** The virtual battery (1.2.0b2, issue 49): the surplus kept by the supplier, taken back by the purchases. */
+ private vbatSection(){
+  const f=this.settings!.trouve,prov=this.val<string|null>('vbat_provider')??null,sensor=this.val<string|null>('vbat_sensor')??null;
+  const PROV:[string,string][]=[['urban_solar','Urban Solar'],['mylight','MyLight (MySmartBattery)'],['autre','Un autre fournisseur']];
+  const num=(k:string,unit:string,step:number,label:string,ph='')=>html`<input type="number" step=${step} min="0" aria-label=${label} placeholder=${ph}
+   .value=${this.val(k)!=null?String(this.val(k)):''} @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set(k,v===''?null:Number(v));}}><span class="nk-unit">${unit}</span>`;
+  return listSection('Batterie virtuelle',[
+   listRow({label:'Une batterie virtuelle',control:true,sub:prov?undefined:'Le surplus gardé par votre fournisseur, puis repris par vos achats.',
+    value:html`<select aria-label="Batterie virtuelle" @change=${(e:Event)=>{const v=(e.target as HTMLSelectElement).value;this.set('vbat_provider',v||null);}}>
+     <option value="" ?selected=${!prov}>Aucune</option>${PROV.map(([k,n])=>html`<option value=${k} ?selected=${prov===k}>${n}</option>`)}</select>`}),
+   ...(!prov?[]:[
+    listRow({label:'Lire le niveau sur un capteur',control:true,sub:sensor?'Son niveau passe avant celui de la facture.':'Par exemple celui d’une intégration de votre fournisseur. Sinon, Énergie le calcule.',
+     value:html`<select aria-label="Capteur du niveau" @change=${(e:Event)=>{const v=(e.target as HTMLSelectElement).value;this.set('vbat_sensor',v||null);}}>
+      <option value="" ?selected=${!sensor}>Non, Énergie le calcule</option>${(f.vbat_capteurs??[]).map(c=>html`<option value=${c.id} ?selected=${sensor===c.id}>${c.nom}</option>`)}</select>`}),
+    ...(sensor?[]:[
+     listRow({label:'Niveau sur la dernière facture',control:true,sub:'Énergie repart de ce chiffre : la revente le remplit, les achats le vident.',value:num('vbat_kwh','kWh',1,'Niveau sur la dernière facture')}),
+     listRow({label:'Date de cette facture',control:true,value:html`<input type="date" aria-label="Date de la facture" .value=${live(String(this.val('vbat_date')??''))}
+      @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set('vbat_date',v||null);}}>`})]),
+    listRow({label:'Prix d’un kWh repris',control:true,sub:'L’acheminement et les taxes, comme sur la facture. Sans lui, pas d’euros économisés.',value:num('vbat_price','€ le kWh',0.0001,'Prix d’un kWh repris')}),
+   ])],{help:'Rien de nouveau à mesurer : Énergie suit la revente et les achats de la page Énergie, heure par heure.'});
+ }
  private settingsPage(h:Hub){
   const s=this.settings;
   if(!s)return html`${this.head('Réglages',{lead:'Lecture…'})}`;
@@ -535,6 +556,7 @@ export class HestiaEnergySetup extends LitElement {
      :listRow({label:'Abonnement',value:bleu.abonnement!=null?num(bleu.abonnement,2)+' € par an':'—',sub:`Tarif Bleu, ${kva} kVA.`}),
    ],{help:'Lu sur le compteur et dans la page Énergie. Changez seulement ce qui est faux : le reste suit tout seul.'})}
    ${a.revente?listSection('Revente du surplus',[listRow({label:'Prix de revente',control:true,value:numIn('export_price','€ le kWh',0.0001,f.export_price.valeur,f.export_price.source,'Prix de revente')})]):nothing}
+   ${a.revente?this.vbatSection():nothing}
    ${a.delestage?listSection('Délestage',[listRow({label:'Garder une marge de',control:true,sub:`Versatile Thermostat coupe un radiateur au-dessus de ${num(kva*(1-margin/100),1)} kW, avant que le compteur ne disjoncte.`,
      value:html`<select aria-label="Marge" @change=${(e:Event)=>this.set('margin',Number((e.target as HTMLSelectElement).value)/100)}>${[5,10,15,20,25,30].map(v=>html`<option value=${v} ?selected=${margin===v}>${v} %</option>`)}</select>
      ${margin===10?html`<span class="nk-def">par défaut</span>`:html`<button type="button" class="nk-reset-s" @click=${()=>this.set('margin',0.1)}>Rétablir</button>`}`})],

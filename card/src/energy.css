@@ -462,3 +462,12 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .wbars i { display:block; width:72%; border-radius:3px 3px 1px 1px; background:var(--nw-water); }
 .wbars i.f { background:var(--nw-peak); }
 .wbars small { font-size:10px; line-height:14px; color:var(--nw-fg2); white-space:nowrap; height:14px; }
+
+/* The virtual battery's tank (1.2.0b2): the level filled, the year's highest marked, the lowest ahead. */
+.vtank { position:relative; height:44px; margin:28px 0 30px; border-radius:12px; background:var(--nw-line); }
+.vtank > i { position:absolute; inset:0 auto 0 0; border-radius:12px; background:var(--nw-sun); }
+.vtank > b, .vtank > em { position:absolute; top:-8px; bottom:-8px; border-left:1.5px dashed var(--nw-fg); font-style:normal; }
+.vtank > em { border-left:2px solid var(--nw-cold); }
+.vtank span { position:absolute; white-space:nowrap; font-size:var(--nw-fs-small); color:var(--nw-fg2); transform:translateX(-50%); }
+.vtank > b span { bottom:100%; margin-bottom:2px; font-weight:500; }
+.vtank > em span { top:100%; margin-top:2px; }
