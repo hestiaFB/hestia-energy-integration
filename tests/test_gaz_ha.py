@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import unittest
+import unittest.mock
 
 import test_chauffe_eau_ha as base
 from test_chauffe_eau_ha import API_KEY, InventedHome, PREFS
@@ -89,3 +90,37 @@ class GasHome(InventedHome):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GasLiveHome(GasHome):
+    """1.2.0b1: the gas meter read live, given to Hestia Heating (api.gas_now, api.gas_day)."""
+
+    async def test_the_boiler_now_and_today_hour_by_hour(self):
+        self.hass.states.async_set(GAS, "1000.00", {"unit_of_measurement": "m³", "device_class": "gas"})
+        _, c = await self.setup()
+        api = self.hass.data[API_KEY]
+        self.assertEqual(api.gas_now()["meters"], [GAS])
+        # Two pulses of 10 litres a minute apart: about 6,7 kW.
+        clock = [1000.0]
+        with unittest.mock.patch("custom_components.hestia_energy.gas_live.time.time", lambda: clock[0]):
+            for value in ("1000.01", "1000.02"):
+                clock[0] += 60
+                self.hass.states.async_set(GAS, value, {"unit_of_measurement": "m³", "device_class": "gas"})
+                await self.hass.async_block_till_done()
+            clock[0] += 10
+            self.assertAlmostEqual(api.gas_now()["kw"], 6.72, places=2)
+        day = api.gas_day()
+        self.assertEqual(day["unit"], "m³")
+        self.assertAlmostEqual(day["kwh_per_unit"], 11.2)
+        self.assertTrue(day["hours"])
+        # The statistics' hours of today: 1,5 m³ a day, 62,5 litres an hour.
+        known = [h for h in day["hours"] if not h["live"]]
+        self.assertTrue(known)
+        self.assertAlmostEqual(known[0]["quantity"], 0.0625, places=3)
+        self.assertAlmostEqual(known[0]["kwh"], 0.0625 * 11.2, places=2)
+        self.assertAlmostEqual(day["euros"], round(day["quantity"] * 1.30, 2), places=2)
+
+    async def test_a_meter_without_a_state_tells_no_power(self):
+        await self.setup()
+        api = self.hass.data[API_KEY]
+        self.assertEqual(api.gas_now(), {"kw": None, "meters": [GAS]}, "a meter without a state: not told")

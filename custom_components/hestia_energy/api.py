@@ -202,6 +202,38 @@ class HestiaEnergyApi:
             return None
         return round(price / (found.get("kwh_par_m3") or 1.0), 5)
 
+    def gas_now(self) -> dict | None:
+        """What the boiler burns now (1.2.0b1; Frank, 7 Dec. 2026: the gas meter read live is Hestia Energy's, Hestia
+        Heating shares it between the rooms): `kw` (all the gas meters of the Energy page that are sensors, together;
+        None while it cannot be told: one step only, the first step after a stop), `meters` (their entities). Told from
+        the meter's last two steps; 0 after a long silence. None without such a meter."""
+        live = self.coordinator.gas_live if self.coordinator else None
+        if live is None or not live.meters:
+            return None
+        return {"kw": live.now_kw(), "meters": sorted(live.meters)}
+
+    def gas_day(self, when: date | None = None) -> dict | None:
+        """A day's gas hour by hour (1.2.0b1), today by default, before the day is over: the statistics' hours, then
+        what the meters moved since (for the hours the statistics do not have yet). `hours`: each {start (aware),
+        kwh, quantity, live}, None for an hour not known; `kwh`, `quantity` and `euros` (None without a price: never
+        free) of the known hours; `complete` when every hour so far is known; `unit` (« kWh » or « m³ ») and
+        `kwh_per_unit`, the same conversion as `days`. All the gas of the home: the heating's share is Hestia
+        Heating's. None without a gas meter that is a sensor."""
+        live = self.coordinator.gas_live if self.coordinator else None
+        if live is None or not live.meters:
+            return None
+        found = live.day(when or dt_util.now().date())
+        factor = live.kwh_per_unit()
+        if found is None or factor is None:
+            return None
+        hours = [{"start": start, "quantity": q, "kwh": None if q is None else round(q * factor, 3), "live": lived}
+                 for start, q, lived in found["hours"]]
+        quantity = sum(h["quantity"] for h in hours if h["quantity"] is not None)
+        price = ((self.coordinator.data or {}).get("gaz") or {}).get("prix")
+        return {"unit": found["unit"], "kwh_per_unit": factor, "hours": hours, "quantity": round(quantity, 4),
+                "kwh": round(quantity * factor, 3), "euros": None if price is None else round(quantity * price, 2),
+                "complete": bool(hours) and all(h["quantity"] is not None for h in hours)}
+
     def limits(self) -> dict | None:
         if not self.coordinator:
             return None
