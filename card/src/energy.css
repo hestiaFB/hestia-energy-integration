@@ -12,7 +12,8 @@ ha-card { display:flex; flex-direction:column; gap:16px; padding:18px 20px 20px;
 .ans-k { display:flex; align-items:center; gap:10px; min-width:0; }
 .ans-k .nw-title { white-space:nowrap; }
 .ans-k .per { flex:1; min-width:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ans-k .pastille { margin-left:0; }
+.ans-k .pastille { margin-left:0; min-width:0; overflow:hidden; text-overflow:ellipsis; display:block; }
+.ans-k .pastille::before { display:inline-block; margin-right:6px; vertical-align:1px; }
 .ans { display:flex; flex-direction:column; gap:6px; }
 .hero { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; margin:0; }
 .hero b { font-size:var(--nw-fs-value); font-weight:300; letter-spacing:-.04em; line-height:1.05; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -290,6 +291,15 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .cstat b { font-size:var(--nw-fs-value); font-weight:300; letter-spacing:-.04em; line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums;
   color:color-mix(in oklab, var(--c) 55%, var(--nw-fg)); }
 .cstat small { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+/* « Aujourd'hui » (1.1.0): one tile per energy, the quantity in big, the euros, then what it splits into. */
+.cday { margin:8px 0 -2px; font-size:var(--nw-fs-small); font-weight:650; color:var(--nw-fg2); }
+.cstat span i { display:inline-block; width:9px; height:9px; border-radius:3px; background:var(--c); margin-right:7px; vertical-align:0; }
+.cstat b small.u { font-size:.55em; color:inherit; letter-spacing:0; }
+.cstat small strong { color:var(--nw-fg); font-weight:650; }
+.cbar { display:flex; gap:0; height:6px; border-radius:3px; overflow:hidden; margin-top:8px; background:var(--nw-line); }
+.cbar i { display:block; height:100%; }
+.cbk { display:flex; flex-wrap:wrap; gap:2px 10px; margin-top:5px; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.cbk span { display:inline-flex; align-items:center; gap:5px; } .cbk i { width:8px; height:8px; border-radius:2px; }
 .clock .nw-legend { justify-content:flex-start; }
 @container (min-width:680px) {
  .clock { flex-direction:row; gap:28px; }
@@ -430,3 +440,25 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .lbl-scale i{flex:1;height:8px;border-radius:2px;opacity:.3}
 .lbl-scale i.on{opacity:1;height:14px}
 .lbl-foot{margin:12px 16px 16px;color:var(--nw-fg2);font-size:var(--nw-fs-small)}
+/* La carte Chauffe-eau (1.1.0, maquette du 4 déc. 2026) : l'horloge qui tourne avec le temps, la réserve dedans. */
+.wdial line { stroke-width:8; stroke-linecap:round; }
+.wdial .wn { stroke:var(--nw-line-soft); stroke-width:6; }
+.wdial .wf { stroke-dasharray:3 3; opacity:.85; }
+.wdial .wres { fill:none; stroke:var(--nw-water); stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
+.wdial .wres.fut { stroke-width:2; stroke-dasharray:4 4; }
+.wdial .wmin { fill:none; stroke:var(--nw-peak); stroke-width:1; stroke-dasharray:2 4; opacity:.7; }
+.wdial .wnow { fill:var(--nw-fg); font-weight:700; }
+.clock .nw-legend i.ln { height:3px; border-radius:2px; }
+.clock .nw-legend i.pl { background:none; border:1.5px dashed var(--nw-fg2); }
+/* Le choix de période, comme celui de Hestia Weather (Aujourd'hui / Demain). */
+.seg { display:inline-flex; margin-left:auto; padding:2px; border-radius:var(--nw-radius-pill, 999px); border:1px solid var(--nw-line); background:color-mix(in srgb, var(--nw-bg) 72%, transparent); }
+.seg button { font:inherit; font-size:var(--nw-fs-small); line-height:1; font-weight:600; border:0; background:none; color:var(--nw-fg2); padding:5px 10px; border-radius:var(--nw-radius-pill, 999px); cursor:pointer; }
+.seg button[aria-pressed=true] { background:var(--nw-bg); color:var(--nw-fg); box-shadow:0 1px 3px #0002; }
+.seg button:focus-visible { outline:2px solid var(--nw-water); outline-offset:1px; }
+.wcost { margin:0; font-size:var(--nw-fs-value); font-weight:300; letter-spacing:-.03em; color:color-mix(in oklab, var(--nw-water) 70%, var(--nw-fg)); font-variant-numeric:tabular-nums; }
+.wbars { display:grid; gap:6px; align-items:end; height:96px; }
+.wbars.many { gap:2px; }
+.wbars div { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; height:100%; min-width:0; }
+.wbars i { display:block; width:72%; border-radius:3px 3px 1px 1px; background:var(--nw-water); }
+.wbars i.f { background:var(--nw-peak); }
+.wbars small { font-size:10px; line-height:14px; color:var(--nw-fg2); white-space:nowrap; height:14px; }

@@ -131,8 +131,16 @@ def summary(found: dict[date, Day], unit: str | None, price: float | None, contr
                  "euros": None if burnt is None else round(burnt + (fixed_so_far or 0.0), 2),
                  "fin_de_mois": end},
         "jours": each,
+        # Since midnight, for the card's banner (1.1.0): the kWh in big, the euros under them.
+        "aujourdhui": _today(found.get(today), contract.kwh_in(unit), euros),
         "plus_gros": None if biggest is None else {**biggest, "euros": euros(biggest["q"])},
         "q_par_jour": round(sum(mean_of) / len(mean_of), 2) if mean_of else None,
         "douze_mois": months,
         "douze_mois_euros": None if not months or any(e is None for e in whole) else round(sum(whole), 2),
     }
+
+
+def _today(d, kwh_in: float, euros) -> dict | None:
+    if d is None:
+        return None
+    return {"q": round(d.quantity, 2), "kwh": round(d.quantity * kwh_in, 1), "euros": euros(d.quantity)}

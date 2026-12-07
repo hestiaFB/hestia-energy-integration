@@ -398,7 +398,7 @@ class WaterHeater:
     def _past_curve(self, now: datetime) -> list:
         """The last 24 hours by half hour, as the plan's curve: [start, reserve %, sun to spare kW, off-peak, how it
         heated (« soleil », « soleil_partiel », « heures_creuses », « heures_pleines ») or None, forced heating asked
-        (1 or 0)]."""
+        (1 or 0), kWh heated (1.1.0: the card's clock and « Ce qu'il a coûté »)]."""
         utc = now.astimezone(dt_util.UTC)
         start = utc - timedelta(minutes=utc.minute % 30, seconds=utc.second, microseconds=utc.microsecond) - PAST
         out = []
@@ -407,7 +407,7 @@ class WaterHeater:
             parts = [self.past.get(at.isoformat()), self.past.get((at + BUCKET).isoformat())]
             parts = [p for p in parts if p]
             if not parts:
-                out.append([at.isoformat(), None, 0.0, 0, None, 0])
+                out.append([at.isoformat(), None, 0.0, 0, None, 0, 0.0])
                 continue
             heat = sum(p[1] for p in parts)
             sun = sum(p[2] for p in parts)
@@ -416,7 +416,8 @@ class WaterHeater:
             source = None if heat < 0.05 else "soleil" if sun >= heat / 2 else "soleil_partiel" if sun >= heat / 5 else \
                 "heures_creuses" if offpeak else "heures_pleines"
             forced = 1 if any(p[6] for p in parts) else 0
-            out.append([at.isoformat(), parts[-1][0], round(sum(p[3] for p in parts) / hours, 2), offpeak, source, forced])
+            out.append([at.isoformat(), parts[-1][0], round(sum(p[3] for p in parts) / hours, 2), offpeak, source, forced,
+                        round(heat, 3)])
         return out
 
     def _follow_real(self, now: datetime, tz, heater_w: float | None, need: float, times, capacity: float,
@@ -591,6 +592,10 @@ class WaterHeater:
         followed = self.real if mode == wh.SIMULATION and self.real.kwh is not None else self.tank
         days = sorted(self.ledger)[-7:]
         bilan = [{"jour": d, **{k: round(v, 3) if isinstance(v, float) else v for k, v in self.ledger[d].items()}} for d in days]
+        # « Ce qu'il a coûté » by month (1.1.0): each day since the first, [day, kWh, euros, of which forced heating].
+        first = now.astimezone(self.c.tz).date().replace(day=1).isoformat()
+        month = [[d, round(e.get("reel_kwh", 0.0), 3), round(e.get("reel_eur", 0.0), 3), round(e.get("force_eur", 0.0), 3)]
+                 for d, e in sorted(self.ledger.items()) if d >= first]
         missing = []
         if self.meter() is None:
             missing.append("appareil")
@@ -626,7 +631,7 @@ class WaterHeater:
             "soleil_maintenant": self._sun_on, "besoin_coupures_kwh": followed.need_from_cuts(),
             "heures": wh.parse_hours(self.settings.get("heures")),
             "plages": [[start, (start + length) % 1440] for start, length in wh.parse_ranges(self.settings.get("heures"))], "reserve_min": float(self.settings.get("reserve_min") or 0.3),
-            "bilan": bilan, "appris": learned.as_dict(), "manque": missing,
+            "bilan": bilan, "mois": month, "appris": learned.as_dict(), "manque": missing,
             "prise": self.settings.get("prise"), "prise_etat": self._plug(),
             "suit": None if mode == wh.SIMULATION or not self.settings.get("prise") or self._plug() not in ("on", "off")
             else (self._plug() == "on") == self.on or (self._changed_at is not None and now - self._changed_at < timedelta(minutes=5)),

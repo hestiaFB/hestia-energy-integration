@@ -1,3 +1,25 @@
+## 1.1.1 — Une cuisine ouverte sur le salon
+
+### Améliorations
+
+- **« Ma maison » : relier deux pièces ouvertes.** À l’étape des pièces, « Relier deux pièces ouvertes » dit qu’une cuisine est ouverte sur le salon : les deux comptent comme un seul espace, avec une seule surface à donner. « Séparer » défait le lien. Nouvelle copie du socle commun (1.27), partagée avec Weather, Confort et Chauffage.
+- La question des pièces dit maintenant qu’elle est lue par Confort et Chauffage ; celle sur l’occupation ne se dit plus lue, aucune brique ne s’en sert encore.
+
+## 1.1.0 — Le bandeau du haut et la nouvelle carte Chauffe-eau
+
+### Nouveautés
+
+- **Carte complète, à côté de l’horloge** : sous « Aujourd’hui », une tuile par énergie mesurée, depuis minuit. En gros, la quantité (kWh, litres), dessous l’argent, puis le détail. **Soleil** : produit, utilisé à la maison et revendu, et ce qu’il vous a fait gagner. **Électricité** : achetée, son coût, et ce qui l’a été en heures pleines ou creuses. **Gaz** et **eau** : seulement si leur compteur est dans la page Énergie, avec leur coût.
+- **Carte Chauffe-eau, refaite comme la carte complète** : une horloge qui tourne avec l’heure (en haut, maintenant ; à gauche, les 9 dernières heures ; à droite, les 15 prochaines), avec les chauffes et l’eau chaude en réserve. À côté, en une phrase, ce qui se passe, puis trois tuiles du jour : **Eau chaude** (la réserve), **Chauffé** (kWh, coût, au soleil ou en heures creuses) et **Prévu** (la prochaine chauffe).
+- **« Ce qu’il a coûté »**, sur la carte Chauffe-eau : aujourd’hui, la semaine ou le mois, au choix, avec les marches forcées à part. Le graphique des 48 heures reste en bas de la carte.
+
+### Améliorations
+
+- Le prix du kWh du moment passe dans « Votre contrat, bien utilisé ». « Heure la plus chargée » reste dans sa carte.
+- La légende de l’horloge est plus courte : heures pleines, heures creuses, soleil produit, hier à la même heure.
+
+Cette version reprend aussi tout ce qu’apportaient les bêtas 1.1.0b1 (Énergie lit « Ma maison », l’étiquette de votre maison) et 1.1.0b2 (la marche forcée se voit sur le graphique du chauffe-eau).
+
 ## 1.1.0b2 — La marche forcée se voit sur le graphique du chauffe-eau
 
 ### Corrections
