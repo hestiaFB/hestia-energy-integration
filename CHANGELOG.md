@@ -1,3 +1,10 @@
+## 1.1.1 — Une cuisine ouverte sur le salon
+
+### Améliorations
+
+- **« Ma maison » : relier deux pièces ouvertes.** À l’étape des pièces, « Relier deux pièces ouvertes » dit qu’une cuisine est ouverte sur le salon : les deux comptent comme un seul espace, avec une seule surface à donner. « Séparer » défait le lien. Nouvelle copie du socle commun (1.27), partagée avec Weather, Confort et Chauffage.
+- La question des pièces dit maintenant qu’elle est lue par Confort et Chauffage ; celle sur l’occupation ne se dit plus lue, aucune brique ne s’en sert encore.
+
 ## 1.1.0 — Le bandeau du haut et la nouvelle carte Chauffe-eau
 
 ### Nouveautés
