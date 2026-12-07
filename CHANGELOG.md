@@ -1,3 +1,16 @@
+## 1.2.0b1 — Le compteur de gaz lu en direct, pour Hestia Chauffage
+
+D’après la proposition de Yann Le Gall pour Hestia Chauffage. Ce qui touche au gaz et à son coût reste dans Énergie, qui le donne à Chauffage. Chauffage n’a plus besoin d’un réglage à lui pour le compteur.
+
+### Nouveautés
+
+- **Le compteur de gaz suivi en direct** : si un compteur de gaz de la page Énergie est un capteur (par exemple des impulsions Gazpar, un pas de 10 litres), Énergie le suit pendant la journée. Elle ne fait que le lire et ne garde rien.
+- **Pour Hestia Chauffage**, deux nouveautés dans l’interface (ajout compatible, version 1) :
+  - `gas_now()` : ce que la chaudière brûle en ce moment, en kW.
+  - `gas_day()` : le gaz d’aujourd’hui heure par heure, avec son coût, sans attendre la fin du jour.
+
+Rien ne change sans compteur de gaz, ni sur les cartes.
+
 ## 1.1.1 — Une cuisine ouverte sur le salon
 
 ### Améliorations

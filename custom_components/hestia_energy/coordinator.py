@@ -27,6 +27,7 @@ from .chauffe_eau import WaterHeater
 from .const import DOMAIN
 from .engine import battery as engine_battery
 from .engine import water_heater as engine_heater
+from .gas_live import GasLive
 from .engine import advice, anomaly, baseline, cards, coach, daily, gas, habits, health, heating, house, hub, label, solar, home as engine_home, live, phrases, report, sources, stats, tariff
 from .engine.rows import Rows, merge as merge_rows
 
@@ -144,6 +145,8 @@ class EnergyCoordinator:
         self._stop_listeners: list = []
         self._unsubs: list = []
         self._live_unsub = None
+        # 1.2.0b1: the page's gas meters read live, for Hestia Heating (gas_live.py).
+        self.gas_live = GasLive(self)
         self._last_full: datetime | None = None
         self._live_pending = None
         self._refreshing = asyncio.Lock()
@@ -250,6 +253,7 @@ class EnergyCoordinator:
             if cancel:
                 cancel()
         self._live_unsub = self._live_pending = self._retry = None
+        self.gas_live.stop()
         if self._weather_stop:
             self._weather_stop()
             self._weather_stop = None
@@ -474,6 +478,7 @@ class EnergyCoordinator:
         if self._stopped:
             return
         self._follow_live()
+        self.gas_live.follow()
         self.data.update(await self.hass.async_add_executor_job(self._reports, now, prices, export_price))
         await self.heater.async_forecast(now)
         self.heater.replan()
