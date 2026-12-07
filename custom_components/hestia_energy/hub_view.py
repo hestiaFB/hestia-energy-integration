@@ -676,6 +676,8 @@ def found_settings(hass, c) -> dict:
         "gas_price": {"valeur": None if gas_kwh is None else round(gas_kwh, 4),
                       "source": None if gas_kwh is None else "lu dans la page Énergie" if gas_unit != "m³" else "d'après le prix du m³ de la page Énergie"},
         "gas_unit": gas_unit,
+        # 1.2.0b2: the sensors that may give a virtual battery's level (kWh, a name that says so), the chosen one kept.
+        "vbat_capteurs": _vbat_sensors(hass, c.settings.get("vbat_sensor")),
         "margin": {"valeur": 0.1, "source": "par défaut"},
         "notify": [{"id": f"notify.{n}", "nom": n.replace("mobile_app_", "").replace("_", " ").capitalize()} for n in services],
         "a": {"revente": bool(page and page.exports), "eau": bool(page and page.water), "gaz": bool(gas_meters),
@@ -683,3 +685,15 @@ def found_settings(hass, c) -> dict:
               "delestage": "versatile_thermostat" in hass.config.components and c.used("vt"),
               "un_compteur": bool(page) and not {"hp", "hc"} <= periods},
     }
+
+
+def _vbat_sensors(hass, chosen: str | None) -> list[dict]:
+    """The sensors that may be a virtual battery's level: energy (Wh, kWh, MWh) and a name that says battery or supplier."""
+    out = []
+    for state in hass.states.async_all(("sensor", "input_number")):
+        unit = state.attributes.get("unit_of_measurement")
+        name = str(state.attributes.get("friendly_name") or state.entity_id)
+        said = any(w in f"{state.entity_id} {name}".lower() for w in ("batt", "urban", "virtu", "mylight", "stock"))
+        if state.entity_id == chosen or (unit in ("Wh", "kWh", "MWh") and said and not state.entity_id.startswith("sensor.hestia_")):
+            out.append({"id": state.entity_id, "nom": name})
+    return sorted(out, key=lambda e: e["nom"].lower())

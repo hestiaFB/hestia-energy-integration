@@ -1,3 +1,27 @@
+## 1.2.0b2 — La batterie virtuelle
+
+Pour l'issue 49 : une batterie virtuelle comme celle d'Urban Solar ou de MyLight. Le soleil revendu est mis de côté chez le fournisseur, puis vos achats le reprennent, en ne payant que l'acheminement et les taxes.
+
+### Nouveautés
+
+- **Réglages › Batterie virtuelle** : le fournisseur, le niveau sur la dernière facture et sa date, le prix d'un kWh repris. Rien de nouveau à mesurer : chaque heure, Énergie ajoute la revente de la page Énergie et retire les achats, jusqu'à zéro. Si un capteur donne déjà le niveau (l'intégration d'un fournisseur ou le vôtre), on peut le choisir : son niveau passe avant le calcul.
+- **La carte « Batterie virtuelle »**, dans le détail de la carte complète et en format de carte à part (`card: batterie_virtuelle`) :
+  - le niveau du moment, avec le plus haut de l'année ;
+  - la date où elle serait vide au rythme de l'an dernier ;
+  - ce qui a été mis de côté, repris et économisé aujourd'hui ;
+  - mois par mois, ce qui est entré et ce qui est sorti ;
+  - l'année : la charge et la reprise les plus fortes, et la part des achats payés au prix plein, avec et sans la batterie.
+- Dans le bandeau de la carte complète, la tuile Soleil dit « mis de côté » au lieu de « revendus ».
+
+### Améliorations
+
+- **« Ma maison »** (nouvelle copie du socle commun, 1.28, issues 54 et 55) :
+  - une réponse « Aucun » pour les travaux d'isolation et pour l'appoint ;
+  - le choix « Une pompe à chaleur eau-eau ou géothermique » ;
+  - les fenêtres sur huit côtés, avec leur azimut en degrés si on le connaît.
+
+Les autres chiffres d'Énergie, comme le coût du jour et le Bilan, comptent encore les achats au prix normal.
+
 ## 1.2.0b1 — Le compteur de gaz lu en direct, pour Hestia Chauffage
 
 D’après la proposition de Yann Le Gall pour Hestia Chauffage. Ce qui touche au gaz et à son coût reste dans Énergie, qui le donne à Chauffage. Chauffage n’a plus besoin d’un réglage à lui pour le compteur.

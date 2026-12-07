@@ -26,6 +26,7 @@ type Direct={achat_w:number|null;revente_w:number|null;soleil_w:number|null;mais
  prochain_changement:{a:string;periode:string}|null;en_marche:Running[];bandeau:Banner;fuite:{minutes:number|null;debit:number};
  chauffage?:{pieces:{nom:string;w:number|null}[];w:number|null;euros_de_l_heure:number|null;sans_puissance:string[];poele:boolean}|null};
 type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolean;appareils?:boolean};direct?:Direct;
+ batterie_virtuelle?:VBat|null;
  jour?:Period;hier?:Period;mois?:Period;mois_an_dernier?:Period;projection:number|null;
  jusqu_ici?:{euros:number|null;kwh:number;hier_euros:number|null;hier_kwh:number;jusqu_a:string}|null;
  dernier_jour?:(Period&{jour:string})|null;
@@ -47,6 +48,11 @@ type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolea
  chauffage?:{etat:string};
  usage?:Usage|null;chauffe_eau?:Heater|null;cout_chauffage?:HeatCost|null;gaz?:Gas|null;etiquette?:Label|null;aujourdhui?:Today[]};
 /** « Aujourd'hui », the clock's tiles (1.1.0, engine/cards.py banner_today): one per energy measured, since midnight. */
+/** The virtual battery (1.2.0b2, issue 49): the surplus kept by the supplier, taken back by the purchases. */
+type VSums={entre_kwh:number;repris_kwh:number;repris_euros:number|null;economise_euros:number|null};
+type VBat={fournisseur:string;manque?:string;source?:string;depuis?:string|null;niveau_kwh?:number;plus_haut?:{kwh:number;jour:string}|null;
+ aujourdhui?:VSums;annee?:VSums&{charge_max_kw:number;reprise_max_kw:number;achats_plein_tarif:{sans:number;avec:number}|null};
+ mois?:{mois:string;entre_kwh:number;repris_kwh:number;niveau_kwh:number|null}[];prevision?:{vide_le:string|null;bas_kwh:number;bas_le:string}|null};
 type Today={id:'soleil'|'electricite'|'gaz'|'eau';kwh?:number;litres?:number;euros:number|null;utilise_kwh?:number|null;revendu_kwh?:number};
 /** The gas of the Energy page (1.0.1b7, engine/gas.py): what the home burns and what it costs, never what for. */
 type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;euros:number|null;gaz_euros:number|null;abonnement_euros:number|null;fin_de_mois:number|null};
@@ -70,7 +76,7 @@ type Usage={jours:number;part_hc:number;seuil_hc:number|null;part_hc_chauffe_eau
  puissance?:{kva:number;jours:number;pointe_w:number;plus_bas:{kva:number;jours_au_dessus:number;euros_an:number|null}}|null};
 type Config={type:string;card?:string;name?:string};
 
-const RUBRICS=['soleil','chauffage','veille','eau','gaz','appareils','pointe','contrat','chauffe_eau','etiquette'] as const;
+const RUBRICS=['soleil','chauffage','veille','eau','gaz','appareils','pointe','contrat','chauffe_eau','etiquette','batterie_virtuelle'] as const;
 /** « L’étiquette de votre maison » (1.1.0b1, engine/label.py): the year on the DPE’s scale. A card of its own only. */
 type Label={pret:boolean;lettre?:string;kwh_m2?:number;suivante?:{lettre:string;ecart:number}|null;surface?:number;
  maison?:{kwh_m2:number;lettre:string};epoque:{lettres:string[];texte:string}|null;dpe:string|null;manque?:{id:string;titre:string;texte:string}};
@@ -418,7 +424,7 @@ class HestiaEnergyCard extends LitElement {
   const split=(parts:[string,number,string][])=>{const all=parts.reduce((t,[,x])=>t+x,0);return all>0.05?parts.filter(([,x])=>x>0):null;};
   type Tile={k:string;val:string;unit:string;money:number|null;word:string;c:string;bar:[string,number,string][]|null};
   const tiles:Tile[]=known?(v.aujourdhui??[]).map(t=>t.id==='soleil'?{k:'Soleil',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'gagnés',c:'--nw-sun',
-     bar:t.utilise_kwh!=null?split([['--nw-sun',t.utilise_kwh,`${kwh(t.utilise_kwh)} utilisés`],['--nw-line',t.revendu_kwh??0,`${kwh(t.revendu_kwh??0)} revendus`]]):null}
+     bar:t.utilise_kwh!=null?split([['--nw-sun',t.utilise_kwh,`${kwh(t.utilise_kwh)} utilisés`],['--nw-line',t.revendu_kwh??0,`${kwh(t.revendu_kwh??0)} ${v.batterie_virtuelle?.niveau_kwh!=null?'mis de côté':'revendus'}`]]):null}
     :t.id==='electricite'?{k:'Électricité',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'dépensés',c:'--nw-home',
      bar:ranges.length?split([['--nw-home',peak,`${kwh(peak)} en heures pleines`],['--nw-cold',off,`${kwh(off)} en creuses`]]):null}
     :t.id==='gaz'?{k:'Gaz',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'dépensés',c:'--nw-act',bar:null}
@@ -584,6 +590,8 @@ class HestiaEnergyCard extends LitElement {
   const w=v.chauffe_eau;
   if(w)out.push(this._go('chauffe_eau','heater','--nw-water',`Chauffe-eau · ${w.simulation?'simulation':'piloté'}`,(w.reserve_reelle??w.reserve)!=null?String(w.reserve_reelle??w.reserve):'—','% de réserve',
    w.chauffer?HEAT_NOW[w.raison]??'Il chauffe.':w.prochaine_chauffe?`Prochaine chauffe à ${clock(new Date(w.prochaine_chauffe))}.`:'Pas de chauffe prévue.'));
+  const b=v.batterie_virtuelle;
+  if(b?.niveau_kwh!=null)out.push(this._go('batterie_virtuelle','battery','--nw-sun','Batterie virtuelle · en ce moment',num(b.niveau_kwh,0),'kWh de côté',this._vbatAhead(b)));
   const c=v.contrat;
   if(c?.option==='hphc'&&c.part_hc!=null)out.push(this._go('contrat','doc','--nw-benefit','Contrat · ce mois-ci',String(Math.round(c.part_hc*100)),
    atNight(offpeak(v.heures_creuses))?'% la nuit':'% en heures creuses','de vos achats en heures creuses.'));
@@ -756,6 +764,7 @@ class HestiaEnergyCard extends LitElement {
    case 'pointe':return this._peak(v,over);
    case 'chauffe_eau':return this._heater(v,over);
    case 'etiquette':return this._label(v,over);
+   case 'batterie_virtuelle':return this._vbat(v,over);
    default:return this._contract(v,over);
   }
  }
@@ -842,6 +851,45 @@ class HestiaEnergyCard extends LitElement {
  }
 
  /** The gas like the water (1.0.1b7): the month, its bill, day by day. What it is used for is Hestia Chauffage's. */
+ /** « Au rythme de l'an dernier, vide vers le 12 février. » From the same days a year before. */
+ private _vbatAhead(b:VBat){
+  const p=b.prevision;
+  if(!p)return 'Le surplus gardé par votre fournisseur.';
+  return p.vide_le?`Au rythme de l'an dernier, vide vers le ${dayMonth(p.vide_le)}.`:`Au plus bas vers le ${dayMonth(p.bas_le)} : environ ${num(p.bas_kwh,0)} kWh.`;
+ }
+ /** The virtual battery (1.2.0b2, maquette of 7 Dec. 2026): the level in a tank, today, the months, the year. */
+ private _vbat(v:View,over:boolean){
+  const b=v.batterie_virtuelle,head={ic:'battery',c:'--nw-sun',subject:'Batterie virtuelle',over};
+  if(!b)return this._ans({...head,period:'',msg:'Pas de batterie virtuelle',why:html`Urban Solar, MyLight… <a class="to-hub" href="/hestia/energie/reglages" @click=${toHub}>Réglez-la dans les Réglages ›</a>`});
+  if(b.niveau_kwh==null)return this._ans({...head,period:'',msg:b.manque==='revente'?'La revente n’est pas mesurée':'Il manque son niveau',
+   why:b.manque==='revente'?'Ajoutez la revente dans la page Énergie de Home Assistant : c’est elle qui remplit la batterie.'
+    :html`Donnez le niveau de la dernière facture et sa date, ou un capteur. <a class="to-hub" href="/hestia/energie/reglages" @click=${toHub}>Réglages ›</a>`});
+  const lvl=b.niveau_kwh,top=b.plus_haut,p=b.prevision,t=b.aujourdhui,y=b.annee,months=b.mois??[];
+  const scale=Math.max(lvl,top?.kwh??0,1)*1.15,pc=(x:number)=>`${Math.min(100,x/scale*100)}%`;
+  const from=b.source==='capteur'?'Lu sur votre capteur.':b.depuis?`Recalée sur la facture du ${dayMonth(b.depuis)}.`:'';
+  const title=p?.vide_le?`Assez jusqu’au ${dayMonth(p.vide_le)} environ.`:p?`Assez pour les mois qui viennent.`:'';
+  const tank=html`<div class="vtank"><i style="width:${pc(lvl)}"></i>${top?html`<b style="left:${pc(top.kwh)}"><span>plus haut : ${num(top.kwh,0)} kWh</span></b>`:nothing}
+   ${p&&!p.vide_le?html`<em style="left:${pc(p.bas_kwh)}"><span>vers le ${dayMonth(p.bas_le)} : ~${num(p.bas_kwh,0)}</span></em>`:nothing}</div>`;
+  const tile=(k:string,c:string,val:string,unit:string,small:unknown)=>html`<div class="cstat" style="--c:var(${c})"><span><i></i>${k}</span><b>${val}<small class="u"> ${unit}</small></b>${small}</div>`;
+  const tiles=t?html`<p class="cday">Aujourd’hui</p><div class="cstats">
+   ${tile('Mis de côté','--nw-sun',kwh(t.entre_kwh),'kWh',html`<small>le soleil revendu, gardé</small>`)}
+   ${tile('Repris','--nw-cold',kwh(t.repris_kwh),'kWh',t.repris_euros!=null?html`<small><strong>${eur(t.repris_euros)} €</strong> d’acheminement</small>`:nothing)}
+   ${t.economise_euros!=null?tile('Économisé','--nw-benefit',eur(t.economise_euros),'€',y?.economise_euros!=null?html`<small><strong>${eur(y.economise_euros)} €</strong> depuis le 1er janvier</small>`:nothing):nothing}</div>`:nothing;
+  const SHORT=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'],ticks=months.map(m=>SHORT[noon(m.mois).getMonth()]);
+  const mtop=Math.max(...months.flatMap(m=>[m.entre_kwh,m.repris_kwh]),0)*1.15||1;
+  const byMonth=months.length?this._enc('Mois par mois','Ce que le soleil y a mis, et ce que vos achats en ont repris.',
+   html`${cols(months.map(m=>m.entre_kwh),'--nw-sun',{pin:x=>`${num(x,0)} kWh`,max:mtop})}${cols(months.map(m=>m.repris_kwh),'--nw-cold',{pin:x=>`${num(x,0)} kWh`,max:mtop})}
+    <div class="ticks days">${ticks.map(x=>html`<span>${x}</span>`)}</div>
+    <div class="nw-legend"><span><i style="--c:var(--nw-sun)"></i>mis de côté</span><span><i style="--c:var(--nw-cold)"></i>repris</span></div>`,{aside:String(new Date().getFullYear())}):nothing;
+  const shares=y?.achats_plein_tarif;
+  const year=y?this._enc('L’année',top?html`Au plus haut : <b>${num(top.kwh,0)} kWh</b>, le ${dayMonth(top.jour)}.`:nothing,
+   html`<div class="gas-bill"><div><span>Charge la plus forte</span><b>${num(y.charge_max_kw,1)} kW</b></div><div><span>Reprise la plus forte</span><b>${num(y.reprise_max_kw,1)} kW</b></div>
+    <div><span>Repris depuis le 1er janvier</span><b>${num(y.repris_kwh,0)} kWh</b></div></div>
+    ${shares?html`<p class="say">Achats payés au prix plein :</p>${hb([{n:'sans la batterie',v:shares.sans,txt:`${shares.sans} %`},{n:'avec',v:shares.avec,txt:`${shares.avec} %`}],'--nw-cold')}`:nothing}`,
+   {aside:'depuis le 1er janvier'}):nothing;
+  return html`${this._ans({...head,period:'en ce moment',val:num(lvl,0),unit:'kWh de côté',cap:title||nothing,why:from})}
+   ${tank}${tiles}<div class="encs">${byMonth}${year}</div>`;
+ }
  private _gas(v:View,over:boolean){
   const g=v.gaz,now=new Date(),head={ic:'flame',c:'--nw-act',subject:'Gaz',over};
   if(!g)return this._ans({...head,period:'ce mois-ci',msg:'Pas de compteur de gaz',why:'Ajoutez-le dans la page Énergie de Home Assistant : Hestia le lira.'});
