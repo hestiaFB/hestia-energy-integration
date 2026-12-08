@@ -2,6 +2,7 @@ import {LitElement,html,nothing,css,type TemplateResult} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {customElement,property,state} from 'lit/decorators.js';
 import {hubStyles,modernStyles,pageStyles,listSection,listRow,saveBar,segmented,toggle,moreRow,helpTip,aboutPage,kpis,SOCLE} from './socle/ui';
+import {normHm,normDay,frDay} from './heures';
 
 /* The « Énergie » tab of the Hestia-FB panel, as validated by Frank on 8 Nov. 2026 (hestia-energie/docs/maquette-hub-energie.html,
    INTERFACE.md § 5): Vue d'ensemble · Sources · Appareils · Chauffe-eau (1.0.1b1) · Réglages · Extensions · Bilan · À propos.
@@ -84,6 +85,14 @@ function ago(iso:string|null|undefined){
 }
 const parseHc=(s:unknown):[string,string][]|null=>typeof s==='string'&&s.trim()?s.split(',').map(r=>r.split('-').map(x=>x.trim().replace('h',':').padStart(5,'0')) as [string,string]):null;
 const hcText=(l:[string,string][])=>l.filter(([a,b])=>a&&b).map(([a,b])=>`${a}-${b}`).join(', ')||null;
+/** A plain text box for an hour or a date. Native time and date inputs close the Home Assistant app for Mac (an iPad
+    app there: WebKit opens the iPhone's picker wheel, which macOS refuses; issue 52). Unreadable → the old value comes back. */
+const textIn=(kind:'hm'|'day',label:string,value:string,set:(v:string)=>void)=>{const shown=kind==='day'?frDay(value):value;
+ return html`<input type="text" class="nk-hm" inputmode=${kind==='hm'?'numeric':'text'} autocomplete="off" maxlength=${kind==='hm'?5:10} placeholder=${kind==='hm'?'22:00':'jj/mm/aaaa'}
+  aria-label=${label} .value=${live(shown)} @input=${(e:Event)=>(e.target as HTMLInputElement).setCustomValidity('')}
+  @change=${(e:Event)=>{const el=e.target as HTMLInputElement,v=kind==='hm'?normHm(el.value):normDay(el.value);
+   if(v===null){el.value=shown;el.setCustomValidity(kind==='hm'?'Une heure comme 22:00':'Une date comme 31/12/2026');el.reportValidity();return;}
+   el.value=kind==='day'?frDay(v):v;if(v!==value)set(v);}}>`;};
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort. HA loads it lazily: a card
@@ -140,7 +149,7 @@ export class HestiaEnergySetup extends LitElement {
   .mbar{display:inline-block;height:6px;border-radius:99px;background:var(--nk-selected,var(--nk-border));width:90px;vertical-align:middle;margin-right:10px;overflow:hidden}
   .mbar i{display:block;height:100%;background:var(--nk-muted);opacity:.55}
   .hc{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.hc span{display:flex;align-items:center;gap:6px}
-  .nk-row-val input[type=time]:not([type=checkbox]):not([type=radio]){width:116px}.nk-row-val input[type=number]:not([type=checkbox]):not([type=radio]){width:96px;text-align:right}
+  .nk-row-val input.nk-hm:not([type=checkbox]):not([type=radio]){width:116px;text-align:center;font-variant-numeric:tabular-nums}.nk-row-val input[type=number]:not([type=checkbox]):not([type=radio]){width:96px;text-align:right}
   .linkbtn{background:none;border:0;color:var(--nk-accent);cursor:pointer;padding:0;font:inherit;font-size:var(--nw-fs-text,14px);min-height:0;margin:0}
   .big{font-size:var(--nw-fs-case,21px);letter-spacing:-.02em;font-weight:650}
   .ext-act{display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border-radius:999px;background:var(--nk-button,var(--primary-color));color:var(--nk-on-button,#fff);font-weight:600;font-size:var(--nw-fs-small,12px);text-decoration:none;white-space:nowrap}
@@ -427,7 +436,7 @@ export class HestiaEnergySetup extends LitElement {
   const toRange=(x:string):[string,string]=>{const [a,b]=x.split('-');if(b)return [a,b];const [h,m]=a.split(':').map(Number);return [a,pad(h*60+(m||0)+60)];};
   const hours=(s.heures??['06:00-09:00','19:00-23:00']).map(toRange);
   const setHours=(l:[string,string][])=>this.setHeater('heures',l.filter(([a,b])=>a&&b&&a!==b).map(([a,b])=>`${a}-${b}`));
-  const hourIn=(i:number,j:0|1)=>html`<input type="time" aria-label=${`${j?'Fin':'Début'} de la plage ${i+1}`} .value=${live(hours[i][j])} @change=${(e:Event)=>{const l=hours.map(r=>[...r] as [string,string]);l[i][j]=(e.target as HTMLInputElement).value;setHours(l);}}>`;
+  const hourIn=(i:number,j:0|1)=>textIn('hm',`${j?'Fin':'Début'} de la plage ${i+1}`,hours[i][j],v=>{const l=hours.map(r=>[...r] as [string,string]);l[i][j]=v;setHours(l);});
   const when=(iso:string)=>{const d=new Date(iso),today=new Date(),tomorrow=new Date();tomorrow.setDate(today.getDate()+1);
    return d.toDateString()===today.toDateString()?hm(d):d.toDateString()===tomorrow.toDateString()?`demain ${hm(d)}`:`${DAYS[d.getDay()]} ${hm(d)}`;};
   const missing:Record<string,[string,string]>={appareil:['Choisissez le chauffe-eau','Parmi les appareils de la page Énergie, ou indiquez sa prise et sa puissance.'],
@@ -513,8 +522,7 @@ export class HestiaEnergySetup extends LitElement {
       <option value="" ?selected=${!sensor}>Non, Énergie le calcule</option>${(f.vbat_capteurs??[]).map(c=>html`<option value=${c.id} ?selected=${sensor===c.id}>${c.nom}</option>`)}</select>`}),
     ...(sensor?[]:[
      listRow({label:'Niveau sur la dernière facture',control:true,sub:'Énergie repart de ce chiffre : la revente le remplit, les achats le vident.',value:num('vbat_kwh','kWh',1,'Niveau sur la dernière facture')}),
-     listRow({label:'Date de cette facture',control:true,value:html`<input type="date" aria-label="Date de la facture" .value=${live(String(this.val('vbat_date')??''))}
-      @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set('vbat_date',v||null);}}>`})]),
+     listRow({label:'Date de cette facture',control:true,value:textIn('day','Date de la facture',String(this.val('vbat_date')??''),v=>this.set('vbat_date',v||null))})]),
     listRow({label:'Prix d’un kWh repris',control:true,sub:'L’acheminement et les taxes, comme sur la facture. Sans lui, pas d’euros économisés.',value:num('vbat_price','€ le kWh',0.0001,'Prix d’un kWh repris')}),
    ])],{help:'Rien de nouveau à mesurer : Énergie suit la revente et les achats de la page Énergie, heure par heure.'});
  }
@@ -527,7 +535,7 @@ export class HestiaEnergySetup extends LitElement {
   // A range typed one end at a time: the first end stays on screen (it was lost before, and with it the save bar).
   const setHc=(l:[string,string][])=>{this.hcRows=l.length?l:undefined;this.set('offpeak',hcText(l));};
   const wk=this.val<string|null>('offpeak_weekend')??f.offpeak_weekend?.valeur??'pareil';
-  const time=(i:number,j:0|1,v:string)=>html`<input type="time" aria-label=${j?'Fin':'Début'} .value=${live(v)} @change=${(e:Event)=>{const l=(hc??[['','']]).map(r=>[...r] as [string,string]);l[i][j]=(e.target as HTMLInputElement).value;setHc(l);}}>`;
+  const time=(i:number,j:0|1,v:string)=>textIn('hm',j?'Fin':'Début',v,x=>{const l=(hc??[['','']]).map(r=>[...r] as [string,string]);l[i][j]=x;setHc(l);});
   const priceIn=(k:string,ph:number|null|undefined,label:string)=>listRow({label,control:true,value:html`<input type="number" step="0.0001" min="0" aria-label=${label} placeholder=${ph!=null?num(ph,4):''}
    .value=${this.val(k)!=null?String(this.val(k)):''} @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set(k,v===''?null:Number(v));}}><span class="nk-unit">€ le kWh</span>`});
   const numIn=(k:string,unit:string,step:number,found:number|null|undefined,why:string|null|undefined,label:string)=>html`<input type="number" step=${step} min="0" aria-label=${label}
