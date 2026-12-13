@@ -201,12 +201,25 @@ def origins(hass: HomeAssistant, stats: list[str]) -> dict[str, dict]:
         # its room in Home Assistant: the entity's own, else its device's (the hub shows it, never uses it to sort)
         area_id = (entry.area_id if entry else None) or (device.area_id if device else None)
         area = areas.async_get_area(area_id) if area_id else None
+        hardware = _hardware(devices, device)
         out[stat] = {"platform": entry.platform if entry else None, "area": area.name if area else None,
                      "device_name": (device.name_by_user or device.name) if device else None,
-                     "maker": device.manufacturer if device else None,
+                     "maker": hardware.manufacturer if hardware else None,
                      "integration": _integration_name(hass, entry.platform) if entry else None,
-                     "device": " ".join(x for x in (device.manufacturer, device.model) if x) if device else None}
+                     "device": " ".join(x for x in (hardware.manufacturer, hardware.model) if x) if hardware else None}
     return out
+
+
+def _hardware(devices, device):
+    """The device that carries the maker and the model (issue 60). A child device (Home Assistant 2026.10, a plug of a
+    power strip) has neither: they are its parent's. Reading them on the child logs a deprecation warning and breaks
+    in 2027.9, so climb to the parent; its own name and room stay the child's."""
+    for _ in range(5):  # a chain, never a loop
+        parent_id = getattr(device, "parent_device_id", None) if device is not None else None
+        if not parent_id:
+            return device
+        device = devices.async_get(parent_id)
+    return None
 
 
 def _integration_name(hass: HomeAssistant, domain: str) -> str | None:

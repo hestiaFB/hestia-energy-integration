@@ -1,3 +1,11 @@
+## 1.2.0b3 — Les appareils rangés dans un autre
+
+Pour l'issue 60.
+
+### Corrections
+
+- Depuis Home Assistant 2026.10, un appareil peut être rangé dans un autre, comme une prise dans sa multiprise. Le fabricant et le modèle sont alors ceux de l'appareil qui le contient. Énergie les lit maintenant à cet endroit. Le message « accesses ChildDeviceEntry.manufacturer » disparaît du journal, et rien ne cassera avec Home Assistant 2027.9. Le nom et la pièce restent ceux de la prise.
+
 ## 1.2.0b2 — La batterie virtuelle
 
 Pour l'issue 49 : une batterie virtuelle comme celle d'Urban Solar ou de MyLight. Le soleil revendu est mis de côté chez le fournisseur, puis vos achats le reprennent, en ne payant que l'acheminement et les taxes.
