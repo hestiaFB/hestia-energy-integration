@@ -201,12 +201,26 @@ def origins(hass: HomeAssistant, stats: list[str]) -> dict[str, dict]:
         # its room in Home Assistant: the entity's own, else its device's (the hub shows it, never uses it to sort)
         area_id = (entry.area_id if entry else None) or (device.area_id if device else None)
         area = areas.async_get_area(area_id) if area_id else None
+        maker, model = _maker_model(devices, device)
         out[stat] = {"platform": entry.platform if entry else None, "area": area.name if area else None,
                      "device_name": (device.name_by_user or device.name) if device else None,
-                     "maker": device.manufacturer if device else None,
+                     "maker": maker,
                      "integration": _integration_name(hass, entry.platform) if entry else None,
-                     "device": " ".join(x for x in (device.manufacturer, device.model) if x) if device else None}
+                     "device": " ".join(x for x in (maker, model) if x) if device else None}
     return out
+
+
+def _maker_model(devices, device) -> tuple[str | None, str | None]:
+    """The maker and model of a device. A child device (Home Assistant 2026.12) has neither: they are its parent's
+    (issue 60). Asking a child for them logs a warning and stops working in 2027.9, so they are never asked of it."""
+    if device is None:
+        return None, None
+    parent_id = getattr(device, "parent_device_id", None)
+    if parent_id is not None:
+        device = devices.async_get(parent_id)
+        if device is None or getattr(device, "parent_device_id", None) is not None:
+            return None, None
+    return device.manufacturer, device.model
 
 
 def _integration_name(hass: HomeAssistant, domain: str) -> str | None:

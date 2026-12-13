@@ -1,3 +1,10 @@
+## 1.2.0b3 — L'app Home Assistant pour Mac ne se ferme plus
+
+### Corrections
+
+- **Plus d'avertissement dans le journal avec Home Assistant 2026.12** (issue 60) : pour dire d'où vient un compteur, Énergie lisait la marque et le modèle de son appareil. Les « appareils enfants » de Home Assistant 2026.12 n'en ont plus : ce sont ceux de l'appareil parent. Énergie les lit maintenant là, sans avertissement, et continuera de marcher après Home Assistant 2027.9.
+- **Les heures se tapent dans une simple case** (issue 52) : dans l'app Home Assistant pour Mac, cliquer dans une heure creuse, une plage du chauffe-eau ou la date de la batterie virtuelle fermait l'application. Ces champs ouvraient la roue d'heures de l'iPhone, que macOS refuse. On tape maintenant « 22:00 » (ou « 22h », « 22h30 », « 2230 ») et une date comme « 31/12/2026 ». Une heure impossible est refusée et l'ancienne revient. Rien ne change dans les navigateurs ni sur téléphone, à part le clavier de chiffres.
+
 ## 1.2.0b2 — La batterie virtuelle
 
 Pour l'issue 49 : une batterie virtuelle comme celle d'Urban Solar ou de MyLight. Le soleil revendu est mis de côté chez le fournisseur, puis vos achats le reprennent, en ne payant que l'acheminement et les taxes.
