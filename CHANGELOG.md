@@ -1,3 +1,9 @@
+## 1.2.0b4 — Le plus haut niveau de la batterie virtuelle corrigé
+
+### Corrections
+
+- **Batterie virtuelle : un plus haut niveau trop grand** (issue 49). Pour retrouver l'année passée, Énergie remonte le temps depuis le niveau de la facture. Quand la batterie était vide, il supposait pourtant qu'elle avait payé tous les achats d'avant : tout un hiver s'empilait, et le plus haut niveau de l'année montait à des milliers de kWh en janvier. Une batterie vide l'était aussi juste avant : les achats de ces heures-là sont payés au prix plein, et le plus haut niveau revient à la fin de l'été.
+
 ## 1.2.0b3 — L'app Home Assistant pour Mac ne se ferme plus
 
 ### Corrections

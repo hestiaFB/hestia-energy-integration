@@ -68,7 +68,10 @@ def _levels(sent: dict, bought: dict, hours: list[datetime], anchor: datetime, l
     for at in reversed([h for h in hours if h < anchor]):
         s, b = sent.get(at, 0.0), bought.get(at, 0.0)
         end = current
-        before = max(0.0, end - s + b)
+        # An empty battery tells nothing of the hour before: it was empty too, the purchases paid in full (issue 49).
+        # Before 1.2.0b4 it was taken as full of that hour's purchases, and a whole winter piled up going back
+        # (a highest level of thousands of kWh in January).
+        before = max(0.0, end - s + b) if end > 0.005 else 0.0
         take = min(before + s, b)
         rows[at] = (s, take, end)
         current = before
