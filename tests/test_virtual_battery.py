@@ -65,6 +65,17 @@ class TheLevel(unittest.TestCase):
         self.assertEqual(found["annee"]["charge_max_kw"], 2.0)
         self.assertEqual(found["annee"]["reprise_max_kw"], 0.5)
 
+    def test_an_empty_battery_was_empty_before(self):
+        """Issue 49: going back from the bill, once the battery is empty it stays empty. Before 1.2.0b4, the winter
+        before it piled up as if the battery had paid every purchase: a highest level of thousands of kWh in January."""
+        found = run()
+        jan = next(m for m in found["mois"] if m["mois"].startswith("2026-01"))
+        self.assertEqual(jan["niveau_kwh"], 0.0)
+        self.assertEqual(jan["repris_kwh"], 0.0, "empty in winter: purchases paid in full")
+        # The highest level is the end of summer: 4 months of 8 kWh a day, less the nights.
+        self.assertTrue(found["plus_haut"]["jour"].startswith("2026-0"), found["plus_haut"])
+        self.assertLess(found["plus_haut"]["kwh"], 4 * 31 * 8)
+
     def test_what_it_saves(self):
         today = run()["aujourdhui"]
         # Last night's six hours, 3 kWh taken back at 0,05 € instead of 0,20 €.
