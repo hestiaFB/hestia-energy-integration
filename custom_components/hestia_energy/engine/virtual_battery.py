@@ -54,27 +54,51 @@ def _hourly(series: Series | None, start: datetime, end: datetime) -> dict[datet
     return out
 
 
-def _levels(sent: dict, bought: dict, hours: list[datetime], anchor: datetime, level: float):
-    """Each hour: (start, in, out, level at its end), followed from `level` at the `anchor` instant."""
-    rows: dict[datetime, tuple[float, float, float]] = {}
+def _forward(sent: dict, bought: dict, hours: list[datetime], level: float, rows: dict | None = None) -> float:
+    """Follow the battery hour by hour from `level`: what is sent fills it, the purchases empty it down to zero.
+    Fills `rows` with (in, out, level at the end) when given; returns the level at the end."""
     current = level
-    for at in [h for h in hours if h >= anchor]:
+    for at in hours:
         s, b = sent.get(at, 0.0), bought.get(at, 0.0)
         current += s
         take = min(current, b)
         current -= take
-        rows[at] = (s, take, current)
-    current = level
-    for at in reversed([h for h in hours if h < anchor]):
-        s, b = sent.get(at, 0.0), bought.get(at, 0.0)
-        end = current
-        # An empty battery tells nothing of the hour before: it was empty too, the purchases paid in full (issue 49).
-        # Before 1.2.0b4 it was taken as full of that hour's purchases, and a whole winter piled up going back
-        # (a highest level of thousands of kWh in January).
-        before = max(0.0, end - s + b) if end > 0.005 else 0.0
-        take = min(before + s, b)
-        rows[at] = (s, take, end)
-        current = before
+        if rows is not None:
+            rows[at] = (s, take, current)
+    return current
+
+
+def _levels(sent: dict, bought: dict, hours: list[datetime], anchor: datetime, level: float):
+    """Each hour: (start, in, out, level at its end), so that the level is `level` at the `anchor` instant.
+
+    After the anchor, followed forward. Before it, the battery is also followed forward, from the lowest level at the
+    start of the window that still reaches `level` at the anchor (issue 49). Going back hour by hour cannot tell an
+    empty battery from a full one: until 1.2.0b4 a winter piled up (thousands of kWh), and in 1.2.0b4 an empty battery
+    stayed empty, so nothing was ever taken back. Forward, every hour is one a battery could have lived. When even an
+    empty start ends above the bill's level, the start is empty and the level drops to the bill's at the anchor."""
+    before = [h for h in hours if h < anchor]
+    after = [h for h in hours if h >= anchor]
+    rows: dict[datetime, tuple[float, float, float]] = {}
+    if before:
+        flows = [(sent.get(h, 0.0), bought.get(h, 0.0)) for h in before]
+
+        def end_of(start: float) -> float:
+            current = start
+            for s, b in flows:
+                current += s
+                current -= b if b < current else current
+            return current
+
+        low, high = 0.0, max(level, 1.0)
+        if end_of(low) < level:
+            while end_of(high) < level:
+                high *= 2
+            for _ in range(24):     # to a millionth of the range: far below a meter's step
+                mid = (low + high) / 2
+                low, high = (mid, high) if end_of(mid) < level else (low, mid)
+            low = high
+        _forward(sent, bought, before, low, rows)
+    _forward(sent, bought, after, level, rows)
     return rows
 
 

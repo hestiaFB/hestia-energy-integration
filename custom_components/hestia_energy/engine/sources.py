@@ -145,7 +145,9 @@ def _grid_2026(page: EnergyPage, source: dict) -> None:
     if source.get("stat_energy_to"):
         price = Price(source.get("entity_energy_price_export"), _num(source.get("number_energy_price_export")),
                       source.get("stat_compensation"))
-        page.exports.append(Meter("export", source["stat_energy_to"], name, price, power))
+        # One name for both ways (« Import réseau »): it names the purchases; the sending keeps its sensor's (issue 49).
+        page.exports.append(Meter("export", source["stat_energy_to"], None if source.get("stat_energy_from") else name,
+                                  price, power))
 
 
 def _grid_old(page: EnergyPage, source: dict) -> None:

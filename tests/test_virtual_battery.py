@@ -76,6 +76,17 @@ class TheLevel(unittest.TestCase):
         self.assertTrue(found["plus_haut"]["jour"].startswith("2026-0"), found["plus_haut"])
         self.assertLess(found["plus_haut"]["kwh"], 4 * 31 * 8)
 
+    def test_a_home_that_buys_a_lot_takes_back_what_it_sends(self):
+        """Issue 49, 1.2.0b4: a home buying all day and night took back nothing at all. What the sun sends in the day
+        goes out at night: each summer month takes back about what it sent."""
+        heavy = series("bought", lambda t: 1.0)
+        setting = vb.Setting("urban_solar", 0.0, date(2026, 12, 1), None)
+        found = vb.follow(setting, SENT, heavy, None, CONTRACT, {}, PARIS, NOW)
+        june = next(m for m in found["mois"] if m["mois"].startswith("2026-06"))
+        self.assertEqual(june["entre_kwh"], 240.0)
+        self.assertAlmostEqual(june["repris_kwh"], 240.0, delta=8.0)
+        self.assertLess(found["plus_haut"]["kwh"], 10.0, "emptied every evening")
+
     def test_what_it_saves(self):
         today = run()["aujourdhui"]
         # Last night's six hours, 3 kWh taken back at 0,05 € instead of 0,20 €.
