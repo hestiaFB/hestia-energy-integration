@@ -28,6 +28,8 @@ class Setting:
     on: date | None = None             # the bill's date (its level at midnight that day)
     price: float | None = None         # a kWh taken back: the network's share and taxes, TTC
     sensor_kwh: float | None = None    # a sensor's level now, which comes first
+    day: int = 1                       # the day the bill's month starts (1.2.0b6, issue 49): the 12th, from 12 to 11
+
 
     @classmethod
     def of(cls, settings: dict, sensor_kwh: float | None) -> Setting | None:
@@ -38,7 +40,28 @@ class Setting:
             on = date.fromisoformat(settings["vbat_date"]) if settings.get("vbat_date") else None
         except ValueError:
             on = None
-        return cls(provider, settings.get("vbat_kwh"), on, settings.get("vbat_price"), sensor_kwh)
+        try:
+            day = min(28, max(1, int(settings.get("vbat_jour") or 1)))
+        except (TypeError, ValueError):
+            day = 1
+        return cls(provider, settings.get("vbat_kwh"), on, settings.get("vbat_price"), sensor_kwh, day)
+
+
+def _month_after(first: datetime, day: int, tz: tzinfo) -> datetime:
+    """The start of the bill's month after the one starting at `first`, on `day` (1 to 28)."""
+    return datetime(first.year + first.month // 12, first.month % 12 + 1, day, tzinfo=tz)
+
+
+def _bill_months(year: datetime, local: datetime, day: int, tz: tzinfo) -> list[tuple[datetime, datetime]]:
+    """The bill's months from the one holding the 1st of January to the one holding now: from the 1st to the 1st by
+    default, from the 12th to the 11th with `day` 12 (issue 49). 13 at most."""
+    first = datetime(year.year - 1, 12, day, tzinfo=tz) if day > 1 else year
+    out = []
+    while first <= local:
+        last = _month_after(first, day, tz)
+        out.append((first, last))
+        first = last
+    return out
 
 
 def _hourly(series: Series | None, start: datetime, end: datetime) -> dict[datetime, float]:
@@ -109,7 +132,9 @@ def follow(setting: Setting, sent_series: Series | None, bought_series: Series |
         return None
     local = now.astimezone(tz)
     year = datetime(local.year, 1, 1, tzinfo=tz)
-    start = min(year, local.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=366))
+    # From the bill's month that holds the 1st of January (it may start in December), and a whole year back at least.
+    start = min(_bill_months(year, year, setting.day, tz)[0][0],
+                local.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=366))
     end = now.replace(minute=0, second=0, microsecond=0)
     if setting.sensor_kwh is not None:
         anchor, level = end, setting.sensor_kwh
@@ -142,16 +167,12 @@ def follow(setting: Setting, sent_series: Series | None, bought_series: Series |
     midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
     in_year = {k: v for k, v in rows.items() if k >= year}
     top = max(in_year.items(), key=lambda kv: kv[1][2], default=None)
-    months, first = [], year
-    for _ in range(12):
-        last = datetime(first.year + first.month // 12, first.month % 12 + 1, 1, tzinfo=tz)
-        if first > local:
-            break
+    months = []
+    for first, last in _bill_months(year, local, setting.day, tz):
         got = [rows[k] for k in hours if first <= k < last]
-        months.append({"mois": first.date().isoformat(), "entre_kwh": round(sum(v[0] for v in got), 1),
-                       "repris_kwh": round(sum(v[1] for v in got), 1),
+        months.append({"mois": first.date().isoformat(), "au": (last - timedelta(days=1)).date().isoformat(),
+                       "entre_kwh": round(sum(v[0] for v in got), 1), "repris_kwh": round(sum(v[1] for v in got), 1),
                        "niveau_kwh": round(got[-1][2], 1) if got else None})
-        first = last
     # Bought in full against all the home used, with and without the battery (the sun measured, else unknown).
     bought_year = sum(v for k, v in bought.items() if k >= year)
     used = None if sun_series is None else bought_year + sum(_hourly(sun_series, year, end).values()) \
@@ -170,7 +191,7 @@ def follow(setting: Setting, sent_series: Series | None, bought_series: Series |
                   "charge_max_kw": round(max((v[0] for v in in_year.values()), default=0.0), 1),
                   "reprise_max_kw": round(max((v[1] for v in in_year.values()), default=0.0), 1),
                   "achats_plein_tarif": shares},
-        "mois": months,
+        "mois": months, "jour_facture": setting.day,
         "prevision": _ahead(sent, bought, now_level, end, tz),
     }
 

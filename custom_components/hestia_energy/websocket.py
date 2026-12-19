@@ -207,6 +207,7 @@ SETTINGS = vol.Schema({
     vol.Optional("vbat_kwh"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
     vol.Optional("vbat_date"): vol.Any(None, vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}$"))),
     vol.Optional("vbat_price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=1))),
+    vol.Optional("vbat_jour"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=28))),
     vol.Optional("vbat_sensor"): vol.Any(None, vol.All(str, vol.Match(r"^(sensor|input_number)\.[a-z0-9_]+$"))),
     # the Hestia Weather place (its entry id) that gives the cold; None: the only one, or the first
     vol.Optional("weather_place"): vol.Any(None, vol.All(str, vol.Length(min=1, max=64))),
@@ -238,7 +239,7 @@ KEYS = ("kva", "margin", "export_price", "option", "notify_service", "notify_hou
         "price_hc", "price_base", "subscription", "water_price", "stove_fuel", "notify_day", "notify_week", "notify_month",
         "notify_leak", "notify_forgot", "groups", "extensions", "weather_place", "chauffe_eau",
         "battery_soc", "battery_kwh", "gas_price", "gas_subscription", "gas_kwh_m3",
-        "vbat_provider", "vbat_kwh", "vbat_date", "vbat_price", "vbat_sensor")
+        "vbat_provider", "vbat_kwh", "vbat_date", "vbat_price", "vbat_sensor", "vbat_jour")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hestia_energy/settings"})

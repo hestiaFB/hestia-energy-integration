@@ -114,6 +114,48 @@ class TheLevel(unittest.TestCase):
         found = vb.Setting.of({"vbat_provider": "mylight", "vbat_kwh": 12.0, "vbat_date": "2026-10-01"}, None)
         self.assertEqual((found.provider, found.on), ("mylight", date(2026, 10, 1)))
         self.assertIsNone(vb.Setting.of({"vbat_provider": "autre", "vbat_date": "hier"}, None).on)
+        self.assertEqual(found.day, 1, "the 1st unless told")
+        self.assertEqual(vb.Setting.of({"vbat_provider": "autre", "vbat_jour": 12}, None).day, 12)
+        self.assertEqual(vb.Setting.of({"vbat_provider": "autre", "vbat_jour": 31}, None).day, 28)
+
+
+class TheBillMonth(unittest.TestCase):
+    """Issue 49, 1.2.0b6: the months of the bill, from the 12th to the 11th when it starts on the 12th."""
+
+    def test_from_the_1st_by_default(self):
+        found = run()
+        self.assertEqual(found["jour_facture"], 1)
+        self.assertEqual([m["mois"] for m in found["mois"]][:2], ["2026-01-01", "2026-02-01"])
+        self.assertEqual(found["mois"][0]["au"], "2026-01-31")
+        self.assertEqual(found["mois"][-1]["mois"], "2026-12-01")
+
+    def test_from_the_12th_to_the_11th(self):
+        found = run(day=12)
+        months = found["mois"]
+        self.assertEqual(found["jour_facture"], 12)
+        # The one holding the 1st of January starts in December; the last holds today (the 7th: from 12 November).
+        self.assertEqual((months[0]["mois"], months[0]["au"]), ("2025-12-12", "2026-01-11"))
+        self.assertEqual((months[-1]["mois"], months[-1]["au"]), ("2026-11-12", "2026-12-11"))
+        self.assertEqual(len(months), 12)
+        # The summer split at the 12th: 20 days of May's sun (12 to 31) and 11 of June's in the one from 12 May.
+        may = next(m for m in months if m["mois"] == "2026-05-12")
+        self.assertEqual(may["entre_kwh"], (20 + 11) * 8)
+        june = next(m for m in months if m["mois"] == "2026-06-12")
+        self.assertEqual(june["entre_kwh"], (19 + 11) * 8, "19 days of June, 11 of July")
+
+    def test_the_level_does_not_change(self):
+        """Only the cut changes: the level now, the year and the highest level stay the same."""
+        first, twelfth = run(), run(day=12)
+        for key in ("niveau_kwh", "plus_haut", "aujourdhui", "annee"):
+            self.assertEqual(first[key], twelfth[key], key)
+
+    def test_after_the_12th_a_new_month(self):
+        late = datetime(2026, 12, 19, 20, 0, tzinfo=PARIS)
+        setting = vb.Setting("urban_solar", 100.0, date(2026, 12, 1), 0.05, day=12)
+        found = vb.follow(setting, SENT, BOUGHT, None, CONTRACT, {}, PARIS, late)
+        self.assertEqual(found["mois"][-1]["mois"], "2026-12-12")
+        self.assertEqual(len(found["mois"]), 13, "from 12 December 2025 to 12 December 2026")
+        self.assertIsNotNone(found["mois"][0]["niveau_kwh"], "the first one is known: the window starts with it")
 
 
 if __name__ == "__main__":

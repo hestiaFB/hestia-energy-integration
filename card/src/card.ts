@@ -52,7 +52,7 @@ type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolea
 type VSums={entre_kwh:number;repris_kwh:number;repris_euros:number|null;economise_euros:number|null};
 type VBat={fournisseur:string;manque?:string;source?:string;depuis?:string|null;niveau_kwh?:number;plus_haut?:{kwh:number;jour:string}|null;
  aujourdhui?:VSums;annee?:VSums&{charge_max_kw:number;reprise_max_kw:number;achats_plein_tarif:{sans:number;avec:number}|null};
- mois?:{mois:string;entre_kwh:number;repris_kwh:number;niveau_kwh:number|null}[];prevision?:{vide_le:string|null;bas_kwh:number;bas_le:string}|null};
+ mois?:{mois:string;au?:string;entre_kwh:number;repris_kwh:number;niveau_kwh:number|null}[];jour_facture?:number;prevision?:{vide_le:string|null;bas_kwh:number;bas_le:string}|null};
 type Today={id:'soleil'|'electricite'|'gaz'|'eau';kwh?:number;litres?:number;euros:number|null;utilise_kwh?:number|null;revendu_kwh?:number};
 /** The gas of the Energy page (1.0.1b7, engine/gas.py): what the home burns and what it costs, never what for. */
 type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;euros:number|null;gaz_euros:number|null;abonnement_euros:number|null;fin_de_mois:number|null};
@@ -875,9 +875,11 @@ class HestiaEnergyCard extends LitElement {
    ${tile('Mis de côté','--nw-sun',kwh(t.entre_kwh),'kWh',html`<small>le soleil revendu, gardé</small>`)}
    ${tile('Repris','--nw-cold',kwh(t.repris_kwh),'kWh',t.repris_euros!=null?html`<small><strong>${eur(t.repris_euros)} €</strong> d’acheminement</small>`:nothing)}
    ${t.economise_euros!=null?tile('Économisé','--nw-benefit',eur(t.economise_euros),'€',y?.economise_euros!=null?html`<small><strong>${eur(y.economise_euros)} €</strong> depuis le 1er janvier</small>`:nothing):nothing}</div>`:nothing;
+  // From the 12th to the 11th when the bill starts on the 12th (1.2.0b6, issue 49): each bar under its first month.
   const SHORT=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'],ticks=months.map(m=>SHORT[noon(m.mois).getMonth()]);
+  const bd=b.jour_facture??1,cut=bd>1?`Du ${bd} au ${bd-1} du mois suivant, comme votre facture. `:'';
   const mtop=Math.max(...months.flatMap(m=>[m.entre_kwh,m.repris_kwh]),0)*1.15||1;
-  const byMonth=months.length?this._enc('Mois par mois','Ce que le soleil y a mis, et ce que vos achats en ont repris.',
+  const byMonth=months.length?this._enc('Mois par mois',`${cut}Ce que le soleil y a mis, et ce que vos achats en ont repris.`,
    html`${cols(months.map(m=>m.entre_kwh),'--nw-sun',{pin:x=>`${num(x,0)} kWh`,max:mtop})}${cols(months.map(m=>m.repris_kwh),'--nw-cold',{pin:x=>`${num(x,0)} kWh`,max:mtop})}
     <div class="ticks days">${ticks.map(x=>html`<span>${x}</span>`)}</div>
     <div class="nw-legend"><span><i style="--c:var(--nw-sun)"></i>mis de côté</span><span><i style="--c:var(--nw-cold)"></i>repris</span></div>`,{aside:String(new Date().getFullYear())}):nothing;

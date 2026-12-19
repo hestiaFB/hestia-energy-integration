@@ -523,6 +523,10 @@ export class HestiaEnergySetup extends LitElement {
     ...(sensor?[]:[
      listRow({label:'Niveau sur la dernière facture',control:true,sub:'Énergie repart de ce chiffre : la revente le remplit, les achats le vident.',value:num('vbat_kwh','kWh',1,'Niveau sur la dernière facture')}),
      listRow({label:'Date de cette facture',control:true,value:textIn('day','Date de la facture',String(this.val('vbat_date')??''),v=>this.set('vbat_date',v||null))})]),
+    listRow({label:'Début du mois de la facture',control:true,sub:'Le jour où commence chaque mois de votre facture : les mois de la carte vont alors du 12 au 11, par exemple.',
+     value:html`<span class="nk-unit">le</span><input type="number" step="1" min="1" max="28" aria-label="Jour du début du mois de la facture" placeholder="1"
+      .value=${this.val('vbat_jour')!=null?String(this.val('vbat_jour')):''} @change=${(e:Event)=>{const i=e.target as HTMLInputElement,v=Math.round(Number(i.value));
+       this.set('vbat_jour',i.value===''||v<=1?null:Math.min(28,v));}}>`}),
     listRow({label:'Prix d’un kWh repris',control:true,sub:'L’acheminement et les taxes, comme sur la facture. Sans lui, pas d’euros économisés.',value:num('vbat_price','€ le kWh',0.0001,'Prix d’un kWh repris')}),
    ])],{help:'Rien de nouveau à mesurer : Énergie suit la revente et les achats de la page Énergie, heure par heure.'});
  }
