@@ -1,3 +1,9 @@
+## 1.2.0b6 — Les mois de la batterie virtuelle suivent la facture
+
+### Nouveautés
+
+- **Batterie virtuelle : le mois commence le jour de votre facture** (issue 49). Dans Réglages › Batterie virtuelle, « Début du mois de la facture » : avec le 12, la carte compte chaque mois du 12 au 11 du mois suivant, comme la facture, et le dit sous « Mois par mois ». Sans rien régler, rien ne change (du 1er au dernier jour du mois). Le niveau, le plus haut niveau et l'année ne bougent pas : seul le découpage des mois change.
+
 ## 1.2.0b5 — La batterie virtuelle reprend de nouveau
 
 ### Corrections

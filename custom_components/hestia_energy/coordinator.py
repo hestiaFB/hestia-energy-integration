@@ -59,6 +59,8 @@ DEFAULTS = {"kva": None, "option": None, "margin": 0.1, "watched": {"seche_servi
             # 1.2.0b2, the virtual battery (engine/virtual_battery.py, issue 49): the supplier (None: no battery), the
             # level on the last bill and its date (ISO), the price of a kWh taken back, a sensor of its level (kWh).
             "vbat_provider": None, "vbat_kwh": None, "vbat_date": None, "vbat_price": None, "vbat_sensor": None,
+            # 1.2.0b6: the day the bill's month starts (1 to 28; None: the 1st).
+            "vbat_jour": None,
             # What a stove declared as gas in the Energy page burns: « pellets », « gas », or None (not said yet).
             "stove_fuel": None,
             # The Hestia Weather place that gives the cold of each day (its entry id); None: the only one, or the first.
