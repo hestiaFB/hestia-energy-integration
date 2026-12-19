@@ -79,3 +79,18 @@ class SourceKind(unittest.TestCase):
         self.assertEqual(source_of("sensor.index_base", "linkytic"), TIC)
         # Frank's own: templates attached to the Comwatt device, the LiXee read apart (live period).
         self.assertEqual(source_of("sensor.soutirrage_edf_kwh_energy_hp", "template", "Comwatt WITHDRAWAL"), OTHER)
+
+
+class OneNameBothWays(unittest.TestCase):
+    """Issue 49: in Home Assistant 2026.12 a grid meter has one name for both ways (« Import réseau »). It names the
+    purchases; the sending keeps its sensor's name instead of being shown as an import."""
+
+    def test_the_sending_does_not_take_the_import_name(self):
+        page = read_page({"energy_sources": [{"type": "grid", "name": "Import réseau", "stat_energy_from": "sensor.achat",
+                                              "stat_energy_to": "sensor.revente"}]})
+        self.assertEqual(page.imports[0].name, "Import réseau")
+        self.assertIsNone(page.exports[0].name)
+
+    def test_a_meter_that_only_sends_keeps_its_name(self):
+        page = read_page({"energy_sources": [{"type": "grid", "name": "Revente", "stat_energy_to": "sensor.revente"}]})
+        self.assertEqual(page.exports[0].name, "Revente")

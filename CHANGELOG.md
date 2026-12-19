@@ -1,3 +1,10 @@
+## 1.2.0b5 — La batterie virtuelle reprend de nouveau
+
+### Corrections
+
+- **Batterie virtuelle : plus rien de « repris » depuis la 1.2.0b4** (issue 49). Pour les mois d'avant la facture, Énergie remontait le temps heure par heure, et ne savait pas dire si la batterie était vide ou pleine : la 1.2.0b3 empilait tout un hiver, la 1.2.0b4 la laissait vide, donc sans rien reprendre. Maintenant, Énergie suit la batterie dans le bon sens, du début de l'année jusqu'à la facture, en partant du plus petit niveau qui retombe sur celui de la facture. Ce que le soleil met de côté le jour est bien repris le soir, et le plus haut niveau reste juste.
+- **L'électricité revendue ne prend plus le nom des achats** (issue 49). Avec Home Assistant 2026.12, un compteur du réseau a un seul nom pour les deux sens (par exemple « Import réseau »). Ce nom reste celui des achats ; la revente garde le nom de son capteur.
+
 ## 1.2.0b4 — Le plus haut niveau de la batterie virtuelle corrigé
 
 ### Corrections
