@@ -1,28 +1,61 @@
-## 1.2.0 — Des cartes à choisir, comme dans Weather
+## 1.2.0 — Des cartes à choisir, la batterie virtuelle et le gaz en direct
+
+Tout ce qui a changé depuis la 1.1.1, la dernière stable : les bêtas 1.2.0b1 à 1.2.0b6, et le nouvel éditeur des cartes.
 
 ### En bref
 
-- **Plus de cartes, rangées en trois tailles** : grandes, à la carte, petites. Chaque carte se règle finement, comme celles de Hestia Weather.
-- **Une carte « En ce moment »**, qui manquait : le soleil, la maison et le réseau, et ce que ça coûte.
-- Tout ce qu'ont apporté les bêtas 1.2.0b1 à 1.2.0b6 : la batterie virtuelle (Urban Solar, MyLight…), le compteur de gaz en direct pour Hestia Chauffage, l'app Home Assistant pour Mac qui ne se ferme plus.
+- **Plus de cartes, rangées en trois tailles** : grandes, à la carte, petites. Chaque carte se règle finement, comme dans Hestia Weather. Une nouvelle carte « En ce moment ».
+- **La batterie virtuelle** (Urban Solar, MyLight…) : le soleil revendu mis de côté, puis repris par vos achats.
+- **Le compteur de gaz lu en direct**, donné à Hestia Chauffage.
+- **L'app Home Assistant pour Mac ne se ferme plus** quand on tape une heure.
 
 ### Nouveautés
 
 - **L'éditeur de la carte refait comme celui de Hestia Weather.** On choisit d'abord la taille, puis la carte, puis ses réglages, rangés dans des groupes qui se replient :
-  - **Grandes** : la Complète et l'Horloge (l'horloge 24 h seule, avec sa phrase et les tuiles du jour).
+  - **Grandes** : la Complète, et l'Horloge (l'horloge 24 h seule, avec sa phrase et les tuiles du jour).
   - **À la carte** : chaque partie de la complète, seule. Nouvelles : En ce moment, Aujourd'hui, Ce mois-ci. Et toujours Conseils, Soleil, Chauffage, Veille, Eau, Gaz, Appareils, Pointe, Contrat, Chauffe-eau, Étiquette et Batterie virtuelle.
-  - **Petites** : la Tuile et la Mini, une seule ligne avec la puissance et le prix du moment.
-- **Chaque carte à la carte : on coche ce qu'elle montre, dans l'ordre voulu** (par exemple, pour Contrat : vos prix, votre journée, vos machines…), et on peut cacher le titre de chaque partie.
+  - **Petites** : la Tuile, et la Mini, une seule ligne avec la puissance et le prix du moment.
+- **Dans chaque carte à la carte, on coche ce qu'elle montre**, dans l'ordre voulu (pour Contrat, par exemple : vos prix, votre journée, vos machines…). On peut aussi cacher le titre de chaque partie.
 - **La complète se règle partie par partie** :
-  - en haut, l'horloge, le bandeau du moment ou rien, avec ou sans l'heure, et hier en pâle ou non ;
+  - en haut : l'horloge, le bandeau du moment ou rien, avec ou sans l'heure, et avec ou sans hier en pâle ;
   - « En ce moment » : ce qu'elle montre, toujours en W si on veut, avec ou sans les bulles qui coulent ;
   - « Aujourd'hui » et « Ce mois-ci » : les euros ou les kWh en grand, avec ou sans la comparaison à hier et à l'an dernier ;
-  - « Votre contrat, bien utilisé » et « Pour économiser » (la période au départ, la note, « Pour passer en A ») ;
+  - « Votre contrat, bien utilisé » et « Pour économiser » : la période au départ, la note, « Pour passer en A » ;
   - « En détail » : les rubriques dans l'ordre voulu, l'étiquette en plus si on la coche, et les rubriques sans données en gris si on préfère les voir.
 - **Un appui et un appui long** sur la carte peuvent ouvrir la carte complète par-dessus la page, l'onglet Énergie ou une page de votre choix.
-- **Tuile** : le chiffre (puissance du moment, euros ou kWh du jour), la phrase, la pastille. **Mini** : les valeurs dans l'ordre voulu (puissance, prix de l'heure, soleil, euros du jour, heures pleines ou creuses). **Appareils** : les 5 plus gros ou tous. **Chauffe-eau** : la période du coût au départ, le bouton « Marche forcée » ou non.
+- **D'autres réglages par carte** :
+  - Tuile : le chiffre (la puissance du moment, ou les euros ou les kWh du jour), la phrase, la pastille.
+  - Mini : les valeurs dans l'ordre voulu (puissance, prix de l'heure, soleil, euros du jour, heures pleines ou creuses).
+  - Appareils : les 5 plus gros, ou tous.
+  - Chauffe-eau : la période du coût au départ, et le bouton « Marche forcée » ou non.
+- **La batterie virtuelle** (issue 49), comme celle d'Urban Solar ou de MyLight. Le soleil revendu est mis de côté chez le fournisseur, puis vos achats le reprennent, en ne payant que l'acheminement et les taxes.
+  - Réglages › Batterie virtuelle : le fournisseur, le niveau sur la dernière facture et sa date, le prix d'un kWh repris, et le jour où commence le mois de la facture. Rien de nouveau à mesurer : chaque heure, Énergie ajoute la revente de la page Énergie et retire les achats, jusqu'à zéro. Si un capteur donne déjà le niveau, on peut le choisir : il passe avant le calcul.
+  - La carte « Batterie virtuelle », dans le détail de la complète ou seule :
+    - le niveau du moment et le plus haut de l'année ;
+    - la date où elle serait vide au rythme de l'an dernier ;
+    - ce qui a été mis de côté, repris et économisé aujourd'hui ;
+    - mois par mois, ce qui est entré et sorti, du jour de la facture au même jour du mois suivant ;
+    - l'année : la charge et la reprise les plus fortes, et la part des achats payés au prix plein, avec et sans la batterie.
+  - Dans le bandeau de la complète, la tuile Soleil dit « mis de côté » au lieu de « revendus ».
+  - Les autres chiffres d'Énergie, comme le coût du jour et le Bilan, comptent encore les achats au prix normal.
+- **Le compteur de gaz suivi en direct**, d'après la proposition de Yann Le Gall. Si un compteur de gaz de la page Énergie est un capteur (des impulsions Gazpar, par exemple), Énergie le suit pendant la journée. Elle ne fait que le lire, et ne garde rien. Hestia Chauffage le lit par deux ajouts compatibles de l'interface (version 1) :
+  - `gas_now()` : ce que la chaudière brûle en ce moment, en kW ;
+  - `gas_day()` : le gaz d'aujourd'hui heure par heure, avec son coût.
 
-Une carte déjà en place ne change pas : un réglage qu'on ne touche pas garde ce que la carte montrait avant, et seul ce qu'on change s'écrit dans la carte.
+### Améliorations
+
+- **« Ma maison »** (copie du socle commun 1.28, issues 54 et 55) :
+  - une réponse « Aucun » pour les travaux d'isolation et pour l'appoint ;
+  - le choix « Une pompe à chaleur eau-eau ou géothermique » ;
+  - les fenêtres sur huit côtés, avec leur azimut en degrés si on le connaît.
+
+### Corrections
+
+- **L'app Home Assistant pour Mac ne se ferme plus** (issue 52). Cliquer dans une heure creuse, une plage du chauffe-eau ou la date de la batterie virtuelle fermait l'application. On tape maintenant « 22:00 » (ou « 22h », « 22h30 », « 2230 ») et une date comme « 31/12/2026 ». Une heure impossible est refusée, et l'ancienne revient.
+- **Plus d'avertissement dans le journal avec Home Assistant 2026.12** (issue 60). La marque et le modèle d'un compteur se lisent maintenant sur l'appareil parent.
+- **Batterie virtuelle** (issue 49) : le plus haut niveau de l'année est juste, ce que le soleil met de côté le jour est bien repris le soir, et la revente garde le nom de son capteur au lieu de prendre celui des achats.
+
+Une carte déjà en place ne change pas. Un réglage qu'on ne touche pas garde ce que la carte montrait avant, et seul ce qu'on change s'écrit dans la carte.
 
 ## 1.2.0b6 — Les mois de la batterie virtuelle suivent la facture
 
