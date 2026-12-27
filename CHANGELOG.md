@@ -1,3 +1,18 @@
+## 1.3.0b1 — Le haut des cartes en couleur (palette Crépuscule)
+
+Une bêta : les cartes prennent la palette « Crépuscule », la même que les autres briques Hestia.
+
+### Nouveautés
+
+- **Le conseil du moment en grand, en haut de la carte**, dans sa couleur : vert quand le soleil est en trop, orange pour un geste, rouge pour une urgence, bleu quand il n'y a rien à faire. Une petite ligne au-dessus dit de quoi il s'agit, une phrase en dessous dit pourquoi. Sur la carte complète, l'horloge, la tuile et « En ce moment ».
+- **Un anneau à droite** montre le chiffre en cause : les kW de soleil qui partent au réseau (et la part que la maison garde), la puissance face à l'abonnement, le débit d'une fuite d'eau. Une coche quand tout va bien.
+- **Couleurs : Normales ou Tamisées**, dans l'éditeur de chaque carte. Tamisées : des couleurs plus douces, pour un écran toujours allumé ou le soir. Normales par défaut.
+
+### Améliorations
+
+- L'horloge 24 h est posée sur un rond foncé, plus lisible en thème clair.
+- Les cartes suivent le thème clair ou sombre de Home Assistant.
+
 ## 1.2.0 — Des cartes à choisir, la batterie virtuelle et le gaz en direct
 
 Tout ce qui a changé depuis la 1.1.1, la dernière stable : les bêtas 1.2.0b1 à 1.2.0b6, et le nouvel éditeur des cartes.

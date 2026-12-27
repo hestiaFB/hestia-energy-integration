@@ -41,6 +41,33 @@ BANNER = {
     "rien": (RIEN, "Rien à faire.", ""),
 }
 
+# The top of the card (palette « Crépuscule », 27 Dec. 2026, maquette « Crépuscule sur les trois autres briques »): the
+# same situation in short words, written large. Each: what it is about (the small capitals above), the gesture in a few
+# words, and the line under it (None: the banner's second line). Same `{…}` and `[…]` as above.
+SHORT_BANNER = {
+    "fuite_eau": ("L'eau coule depuis {duree}", "Vérifiez les robinets",
+                  "Et la chasse d'eau : {litres_par_jour} L par jour si ça continue."),
+    "disjoncteur": ("Au bord du disjoncteur", "N'allumez rien de plus", None),
+    "jour_rouge_demain": ("Tempo · demain rouge", "Préparez ce soir", None),
+    "jour_rouge": ("Tempo · jour rouge", "Attendez ce soir",
+                   "Jusqu'à 22 h[, l'électricité coûte {facteur} fois plus]. Les machines attendront."),
+    "machines_ensemble": ("Trop de machines ensemble", "Une à la fois la prochaine fois",
+                          "Le soleil ne suit pas : une partie passe au réseau."),
+    "machine_sans_soleil": ("{machine} · pas assez de soleil", "Attendez {heure_pic} la prochaine fois",
+                            "Le soleil ne suffit pas : une partie passe au réseau."),
+    "machine_heures_pleines": ("{machine} · heures pleines", "Attendez {heure_hc} la prochaine fois",
+                               "Au prix fort maintenant. En heures creuses, ce serait moins cher."),
+    "chauffe_eau_reseau": ("Chauffe-eau", "Soleil d'abord",
+                           "Il chauffe en partie au réseau. Sinon les heures creuses[ : {euros} € par an à gagner]."),
+    "oublie": ("Allumé depuis {duree}", "{appareil} oublié ?", ""),
+    "poele_moins_cher": ("Poêle · {facteur} fois moins cher", "Allumez le poêle",
+                         "Il chaufferait moins cher que les radiateurs."),
+    "soleil_en_trop": ("Bon moment", "Lancez une machine", "Le soleil est en trop : {surplus} kW partent au réseau pour presque rien."),
+    "soleil_machine_ok": ("Au soleil", "Parfait", "{machine} tourne au soleil."),
+    "soleil_chaleur": ("Le soleil chauffe", "Profitez-en", "+1 °C maintenant, gratuit : la maison le gardera ce soir."),
+}
+RIEN_SHORT = ("En ce moment", "Rien à faire", None)
+
 # « À froid » (Frank, 9 Nov. 2026): what to change in the habits or the contract, with the euros at stake; not the
 # banner's gestures of the moment (engine/daily.py). Each: the gesture, then why, with its figure.
 # The euros at stake are shown beside the gesture (maquette des cartes 3), « par an » or « par hiver ».
@@ -86,7 +113,17 @@ def fill(template: str, values: dict) -> str:
 def banner(id: str, values: dict | None = None) -> dict:
     colour, first, second = BANNER[id]
     values = values or {}
-    return {"id": id, "couleur": colour, "pastille": CHIP_OF.get(id, CHIP[colour]), "titre": fill(first, values), "pourquoi": fill(second, values)}
+    out = {"id": id, "couleur": colour, "pastille": CHIP_OF.get(id, CHIP[colour]), "titre": fill(first, values), "pourquoi": fill(second, values)}
+    kicker, title, line = SHORT_BANNER.get(id, RIEN_SHORT if colour == RIEN else (None, None, None))
+    if title is not None:
+        try:
+            # « le lave-linge » starts a phrase here: its capital letter.
+            cap = lambda s: s[:1].upper() + s[1:]
+            out |= {"rubrique": cap(fill(kicker, values)), "court": cap(fill(title, values)),
+                    "ligne": out["pourquoi"] if line is None else cap(fill(line, values))}
+        except KeyError:
+            pass  # A short word without its value: the card keeps the long sentence.
+    return out
 
 
 # « À savoir » (PHRASES.md § 3): three rubrics, one line each at most.

@@ -25,7 +25,7 @@ const SPAN:[string,string][]=[['jour','Hier'],['semaine','La semaine'],['mois','
 
 /** Every setting's default: a value equal to it is not written. */
 const DEFAULTS:Record<string,unknown>={
- tap_action:'rien',hold_action:'rien',page:'',titres:true,
+ tap_action:'rien',hold_action:'rien',page:'',titres:true,couleurs:'normales',
  tete:'horloge',date:true,hier:true,
  section_maintenant:true,maintenant:NOW_PARTS.map(([id])=>id),unite:'auto',bulles:true,
  section_aujourdhui:true,section_mois:true,chiffre:'euros',comparer:true,
@@ -38,7 +38,7 @@ const DEFAULTS:Record<string,unknown>={
 
 const LABELS:Record<string,string>={
  name:'Titre facultatif',tap_action:'Un appui',hold_action:'Un appui long',page:'La page à ouvrir',
- contenu:'Ce que montre la carte',titres:'Le titre de chaque partie',
+ couleurs:'Couleurs',contenu:'Ce que montre la carte',titres:'Le titre de chaque partie',
  tete:'En haut',date:'L’heure et la date',hier:'Hier en pâle sur l’horloge',
  section_maintenant:'Montrer « En ce moment »',maintenant:'Ce qu’elle montre',unite:'L’unité',bulles:'Les bulles qui coulent',
  section_aujourdhui:'Montrer « Aujourd’hui »',section_mois:'Montrer « Ce mois-ci »',chiffre:'Le chiffre en grand',comparer:'Face à hier et à l’an dernier',
@@ -54,6 +54,7 @@ const HELPERS:Record<string,string>={
  page:'Par exemple /lovelace/energie.',
  contenu:'Décochez ce qui ne vous sert pas, glissez pour changer l’ordre.',
  titres:'Éteint : les parties s’enchaînent sans titre.',
+ couleurs:'Tamisées : le haut de la carte en couleurs plus douces, pour un écran toujours allumé ou le soir.',
  hier:'Les heures à venir montrent la même heure hier.',
  unite:'Automatique : des W sous 1 kW, puis des kW.',
  comparer:'La même heure hier, le même mois l’an dernier.',
@@ -69,7 +70,8 @@ function schemaOf(card:string,cfg:Config):Field[]{
  const press=[{name:'tap_action',selector:pick(PRESS)},{name:'hold_action',selector:pick(PRESS)},
   ...(cfg.tap_action==='page'||cfg.hold_action==='page'?[{name:'page',selector:{text:{}}}]:[])];
  const features=group('Fonctionnalités','mdi:gesture-tap',press);
- const name={name:'name',selector:{text:{}}};
+ // « Couleurs » (palette « Crépuscule », 27 Dec. 2026): right under the name, on every card.
+ const name:Field={type:'grid',name:'',schema:[{name:'name',selector:{text:{}}},{name:'couleurs',selector:pick([['normales','Normales'],['tamisees','Tamisées']])}]};
  const content=(extra:Field[]=[])=>PARTS[card]?[group('Contenu','mdi:format-list-checks',[{name:'contenu',selector:many(PARTS[card])},
   ...(card==='horloge'||card==='mois'?[]:[{name:'titres',selector:yes}]),...extra],true)]:[];
  switch(card){

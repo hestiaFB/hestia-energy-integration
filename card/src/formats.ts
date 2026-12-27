@@ -10,7 +10,7 @@ export type Config={type:string;card?:string;name?:string;
  // What a tap and a long press do, away from a button; `page` the path to open.
  tap_action?:Press;hold_action?:Press;page?:string;
  // The parts of the card, ticked and in order; the panels' titles.
- contenu?:string[];titres?:boolean;
+ contenu?:string[];titres?:boolean;couleurs?:string;
  // The complete card.
  tete?:'horloge'|'bandeau'|'rien';date?:boolean;hier?:boolean;
  section_maintenant?:boolean;maintenant?:string[];
