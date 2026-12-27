@@ -1,3 +1,29 @@
+## 1.2.0 — Des cartes à choisir, comme dans Weather
+
+### En bref
+
+- **Plus de cartes, rangées en trois tailles** : grandes, à la carte, petites. Chaque carte se règle finement, comme celles de Hestia Weather.
+- **Une carte « En ce moment »**, qui manquait : le soleil, la maison et le réseau, et ce que ça coûte.
+- Tout ce qu'ont apporté les bêtas 1.2.0b1 à 1.2.0b6 : la batterie virtuelle (Urban Solar, MyLight…), le compteur de gaz en direct pour Hestia Chauffage, l'app Home Assistant pour Mac qui ne se ferme plus.
+
+### Nouveautés
+
+- **L'éditeur de la carte refait comme celui de Hestia Weather.** On choisit d'abord la taille, puis la carte, puis ses réglages, rangés dans des groupes qui se replient :
+  - **Grandes** : la Complète et l'Horloge (l'horloge 24 h seule, avec sa phrase et les tuiles du jour).
+  - **À la carte** : chaque partie de la complète, seule. Nouvelles : En ce moment, Aujourd'hui, Ce mois-ci. Et toujours Conseils, Soleil, Chauffage, Veille, Eau, Gaz, Appareils, Pointe, Contrat, Chauffe-eau, Étiquette et Batterie virtuelle.
+  - **Petites** : la Tuile et la Mini, une seule ligne avec la puissance et le prix du moment.
+- **Chaque carte à la carte : on coche ce qu'elle montre, dans l'ordre voulu** (par exemple, pour Contrat : vos prix, votre journée, vos machines…), et on peut cacher le titre de chaque partie.
+- **La complète se règle partie par partie** :
+  - en haut, l'horloge, le bandeau du moment ou rien, avec ou sans l'heure, et hier en pâle ou non ;
+  - « En ce moment » : ce qu'elle montre, toujours en W si on veut, avec ou sans les bulles qui coulent ;
+  - « Aujourd'hui » et « Ce mois-ci » : les euros ou les kWh en grand, avec ou sans la comparaison à hier et à l'an dernier ;
+  - « Votre contrat, bien utilisé » et « Pour économiser » (la période au départ, la note, « Pour passer en A ») ;
+  - « En détail » : les rubriques dans l'ordre voulu, l'étiquette en plus si on la coche, et les rubriques sans données en gris si on préfère les voir.
+- **Un appui et un appui long** sur la carte peuvent ouvrir la carte complète par-dessus la page, l'onglet Énergie ou une page de votre choix.
+- **Tuile** : le chiffre (puissance du moment, euros ou kWh du jour), la phrase, la pastille. **Mini** : les valeurs dans l'ordre voulu (puissance, prix de l'heure, soleil, euros du jour, heures pleines ou creuses). **Appareils** : les 5 plus gros ou tous. **Chauffe-eau** : la période du coût au départ, le bouton « Marche forcée » ou non.
+
+Une carte déjà en place ne change pas : un réglage qu'on ne touche pas garde ce que la carte montrait avant, et seul ce qu'on change s'écrit dans la carte.
+
 ## 1.2.0b6 — Les mois de la batterie virtuelle suivent la facture
 
 ### Nouveautés

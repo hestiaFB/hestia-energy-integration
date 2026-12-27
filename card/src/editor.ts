@@ -1,37 +1,115 @@
 import {LitElement,html,css,nothing} from 'lit';
+import {KINDS,FORMAT_INFO,PARTS,NOW_PARTS,USAGE_PARTS,RUBRIC_DEFAULT,RUBRIC_NAMES,MINI_VALUES,MINI_DEFAULT,kindOf,type Config,type Kind} from './formats';
 
-/* The card's editor (ha-form for the title: the only field Home Assistant always loads in its card dialog), built like Hestia Confort's but shorter (« jamais une usine à gaz »): one sentence, the formats as
-   tiles (an icon, a name, what it shows), an optional title. Everything else is set in the « Énergie » tab. */
-type Config={type:string;card?:string;name?:string};
+/* The card's editor, built like Hestia Weather's (maquette « Éditeur des cartes Énergie », validated by Frank on 27 Dec.
+   2026): the kind first (large, à la carte, small), its formats as tiles, then the card's own settings in groups that
+   fold. Only what the household changes is written: a setting left at its default stays out of the YAML. */
 type Hass={language?:string};
+type Field=Record<string,unknown>;
 
-/** Each format: its icon, its name, what it shows and over which period (maquette des cartes 2). The order is the mock-up's. */
-export const FORMATS:[string,string,string,string][]=[
- ['complete','mdi:page-layout-body','Complète','en ce moment, aujourd’hui, ce mois-ci, puis le détail'],
- ['tuile','mdi:dock-window','Tuile','en ce moment : une phrase, un chiffre'],
- ['conseils','mdi:piggy-bank-outline','Conseils','ce qui ferait économiser, en euros par an'],
- ['soleil','mdi:solar-power-variant','Soleil','ce que les panneaux ont produit aujourd’hui'],
- ['chauffage','mdi:fire','Chauffage','avec Hestia Chauffage seulement : ce qu’a coûté le chauffage ce mois-ci'],
- ['veille','mdi:weather-night','Veille','ce qui tourne la nuit, les 30 dernières nuits'],
- ['eau','mdi:water','Eau','les litres et les euros du mois'],
- ['gaz','mdi:fire','Gaz','les m³ ou kWh et les euros du mois, abonnement compris'],
- ['appareils','mdi:power-plug','Appareils','ce que chaque appareil a consommé aujourd’hui'],
- ['pointe','mdi:transmission-tower','Pointe','la plus forte puissance prise aujourd’hui'],
- ['contrat','mdi:file-document-outline','Contrat','vos heures creuses et vos prix, ce mois-ci'],
- ['chauffe_eau','mdi:water-boiler','Chauffe-eau','son plan de chauffe et sa réserve d’eau chaude'],
- ['etiquette','mdi:home-lightning-bolt-outline','Étiquette','la maison sur l’échelle du DPE, les 12 derniers mois'],
- ['batterie_virtuelle','mdi:battery-heart-variant','Batterie virtuelle','le surplus gardé par votre fournisseur, repris par vos achats'],
-];
+const KIND_NAMES:[Kind,string][]=[['large','Grande'],['piece','À la carte'],['small','Petite']];
+const KIND_NOTE:Record<Kind,string>={
+ large:'Une grande carte montre beaucoup à la fois. La complète ouvre chaque rubrique en détail.',
+ piece:'Une partie de la carte complète, seule : cochez ce qu’elle montre, dans l’ordre voulu.',
+ small:'Une petite carte tient sur une ligne ou dans une tuile, pour un tableau chargé.',
+};
+
+const opts=(list:[string,string][])=>list.map(([value,label])=>({value,label}));
+const pick=(list:[string,string][]):Field=>({select:{mode:'dropdown',options:opts(list)}});
+const many=(list:[string,string][]):Field=>({select:{multiple:true,reorder:true,mode:'list',options:opts(list)}});
+const yes:Field={boolean:{}};
+const group=(title:string,icon:string,schema:Field[],expanded=false):Field=>({type:'expandable',name:'',title,icon,flatten:true,expanded,schema});
+
+const PRESS:[string,string][]=[['rien','Rien'],['complete','Ouvrir la carte complète'],['onglet','Ouvrir l’onglet Énergie'],['page','Ouvrir une page']];
+const SPAN:[string,string][]=[['jour','Hier'],['semaine','La semaine'],['mois','Le mois']];
+
+/** Every setting's default: a value equal to it is not written. */
+const DEFAULTS:Record<string,unknown>={
+ tap_action:'rien',hold_action:'rien',page:'',titres:true,
+ tete:'horloge',date:true,hier:true,
+ section_maintenant:true,maintenant:NOW_PARTS.map(([id])=>id),unite:'auto',bulles:true,
+ section_aujourdhui:true,section_mois:true,chiffre:'euros',comparer:true,
+ section_usage:true,usage:USAGE_PARTS.map(([id])=>id),
+ section_economiser:true,periode:'jour',note:true,pour_a:true,
+ rubriques:RUBRIC_DEFAULT,grises:false,
+ appareils:'top',cout:'semaine',marche_forcee:true,
+ valeur:'puissance',phrase:'conseil',pastille:true,valeurs:MINI_DEFAULT,mots:true,
+};
+
+const LABELS:Record<string,string>={
+ name:'Titre facultatif',tap_action:'Un appui',hold_action:'Un appui long',page:'La page à ouvrir',
+ contenu:'Ce que montre la carte',titres:'Le titre de chaque partie',
+ tete:'En haut',date:'L’heure et la date',hier:'Hier en pâle sur l’horloge',
+ section_maintenant:'Montrer « En ce moment »',maintenant:'Ce qu’elle montre',unite:'L’unité',bulles:'Les bulles qui coulent',
+ section_aujourdhui:'Montrer « Aujourd’hui »',section_mois:'Montrer « Ce mois-ci »',chiffre:'Le chiffre en grand',comparer:'Face à hier et à l’an dernier',
+ section_usage:'Montrer « Votre contrat, bien utilisé »',usage:'Ce qu’elle montre',
+ section_economiser:'Montrer « Pour économiser »',periode:'La période au départ',note:'La note de A à E',pour_a:'Pour passer en A',
+ rubriques:'Les rubriques, dans l’ordre',grises:'Les rubriques sans données, en gris',
+ appareils:'Les appareils',cout:'Le coût au départ',marche_forcee:'Le bouton « Marche forcée »',
+ valeur:'Le chiffre',phrase:'La phrase',pastille:'La pastille du moment',valeurs:'Les valeurs, dans l’ordre',mots:'Le nom et la pastille',
+};
+const HELPERS:Record<string,string>={
+ name:'Vide : « Maison ».',
+ tap_action:'Hors des boutons de la carte, qui gardent le leur.',
+ page:'Par exemple /lovelace/energie.',
+ contenu:'Décochez ce qui ne vous sert pas, glissez pour changer l’ordre.',
+ titres:'Éteint : les parties s’enchaînent sans titre.',
+ hier:'Les heures à venir montrent la même heure hier.',
+ unite:'Automatique : des W sous 1 kW, puis des kW.',
+ comparer:'La même heure hier, le même mois l’an dernier.',
+ rubriques:'Une rubrique décochée n’apparaît plus. L’étiquette n’y est que si vous la cochez.',
+ grises:'Sinon, une rubrique sans données est cachée.',
+ periode:'Le choix Hier, Semaine ou Mois reste sur la carte.',
+ marche_forcee:'Il n’apparaît qu’aux administrateurs.',
+ phrase:'Ce qu’il faut faire maintenant, ou le conseil qui rapporte le plus quand il n’y a rien à faire.',
+};
+
+/** The settings of a card: its groups, as in the mock-up. */
+function schemaOf(card:string,cfg:Config):Field[]{
+ const press=[{name:'tap_action',selector:pick(PRESS)},{name:'hold_action',selector:pick(PRESS)},
+  ...(cfg.tap_action==='page'||cfg.hold_action==='page'?[{name:'page',selector:{text:{}}}]:[])];
+ const features=group('Fonctionnalités','mdi:gesture-tap',press);
+ const name={name:'name',selector:{text:{}}};
+ const content=(extra:Field[]=[])=>PARTS[card]?[group('Contenu','mdi:format-list-checks',[{name:'contenu',selector:many(PARTS[card])},
+  ...(card==='horloge'||card==='mois'?[]:[{name:'titres',selector:yes}]),...extra],true)]:[];
+ switch(card){
+  case 'complete':return [name,
+   group('Haut de la carte','mdi:page-layout-header',[{name:'tete',selector:pick([['horloge','L’horloge 24 h'],['bandeau','Le bandeau du moment'],['rien','Rien']])},
+    {name:'date',selector:yes},{name:'hier',selector:yes}],true),
+   group('En ce moment','mdi:home-lightning-bolt-outline',[{name:'section_maintenant',selector:yes},{name:'maintenant',selector:many(NOW_PARTS)},
+    {name:'unite',selector:pick([['auto','Automatique'],['w','Toujours en W']])},{name:'bulles',selector:yes}]),
+   group('Aujourd’hui et ce mois-ci','mdi:calendar-today',[{name:'section_aujourdhui',selector:yes},{name:'section_mois',selector:yes},
+    {name:'chiffre',selector:pick([['euros','Les euros'],['kwh','Les kWh']])},{name:'comparer',selector:yes}]),
+   group('Votre contrat, bien utilisé','mdi:file-document-outline',[{name:'section_usage',selector:yes},{name:'usage',selector:many(USAGE_PARTS)}]),
+   group('Pour économiser','mdi:piggy-bank-outline',[{name:'section_economiser',selector:yes},{name:'periode',selector:pick(SPAN)},
+    {name:'note',selector:yes},{name:'pour_a',selector:yes}]),
+   group('En détail','mdi:view-grid-outline',[{name:'rubriques',selector:many(RUBRIC_NAMES)},{name:'grises',selector:yes}]),
+   features];
+  case 'horloge':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'date',selector:yes},{name:'hier',selector:yes}]),features];
+  case 'maintenant':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'unite',selector:pick([['auto','Automatique'],['w','Toujours en W']])},{name:'bulles',selector:yes}]),features];
+  case 'aujourdhui':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'chiffre',selector:pick([['euros','Les euros'],['kwh','Les kWh']])}]),features];
+  case 'conseils':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'periode',selector:pick(SPAN)}]),features];
+  case 'appareils':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'appareils',selector:pick([['top','Les 5 plus gros, et ceux en marche'],['tous','Tous']])}]),features];
+  case 'chauffe_eau':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'cout',selector:pick([['jour','Aujourd’hui'],['semaine','La semaine'],['mois','Le mois']])},
+   {name:'marche_forcee',selector:yes}]),features];
+  case 'tuile':return [name,group('Affichage','mdi:palette-outline',[{name:'valeur',selector:pick([['puissance','La puissance du moment'],['euros','Les euros du jour'],['kwh','Les kWh du jour']])},
+   {name:'phrase',selector:pick([['conseil','Le moment, ou un conseil'],['faire','Seulement ce qu’il faut faire'],['rien','Aucune phrase']])},{name:'pastille',selector:yes}],true),features];
+  case 'mini':return [name,group('Affichage','mdi:palette-outline',[{name:'valeurs',selector:many(MINI_VALUES)},{name:'mots',selector:yes}],true),features];
+  default:return [name,...content(),features];
+ }
+}
 
 const follow=(e:MouseEvent)=>{e.preventDefault();history.pushState(null,'',(e.currentTarget as HTMLAnchorElement).getAttribute('href')??'/hestia/energie');
  window.dispatchEvent(new CustomEvent('location-changed',{bubbles:true,composed:true}));};
+const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
 export class EnergyEditor extends LitElement {
- static properties={hass:{attribute:false},config:{state:true}};
+ static properties={hass:{attribute:false},config:{state:true},_kind:{state:true}};
  hass?:Hass;
  config?:Config;
- static styles=css`.note{color:var(--secondary-text-color);font-size:12px;line-height:1.6;margin:0 0 16px}a{color:var(--primary-color)}
-  .formats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:4px 0 16px}
+ declare _kind?:Kind;
+ static styles=css`.note{color:var(--secondary-text-color);font-size:12px;line-height:1.6;margin:4px 0 16px}a{color:var(--primary-color)}
+  .formats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0 8px}
   .formats button{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:12px;cursor:pointer;color:var(--primary-text-color);font-size:12px;line-height:1.45}
   .formats button:hover{border-color:var(--secondary-text-color)}
   .formats button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
@@ -39,23 +117,43 @@ export class EnergyEditor extends LitElement {
   .formats ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.formats button.on ha-icon{color:var(--primary-color)}
   .formats b{font-size:14px;font-weight:500}.formats span{color:var(--secondary-text-color)}`;
  setConfig(config:Config){this.config={...config};}
- private set(change:Partial<Config>){
-  const next:Config={...this.config!,...change};
-  if(!next.name)delete next.name;
-  if(next.card==='complete')delete next.card;      // the default format is not written
+ private _emit(next:Config){
   this.config=next;
   this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
  }
+ /** A new format: its own list of parts goes, the rest stays (a setting the new card does not read does nothing). */
+ private _format(card:string){
+  const next:Config={...this.config!,card};
+  delete next.contenu;
+  if(card==='complete')delete next.card;      // the default format is not written
+  this._emit(next);
+ }
+ private _changed(value:Record<string,unknown>){
+  const next:Record<string,unknown>={...this.config!};
+  for(const [k,v] of Object.entries(value)){
+   const blank=v===undefined||v===''||(k==='name'&&typeof v==='string'&&!v.trim());
+   if(blank||(k in DEFAULTS&&same(v,DEFAULTS[k]))||(k==='contenu'&&same(v,(PARTS[this.config!.card??'complete']??[]).map(([id])=>id))))delete next[k];
+   else next[k]=k==='name'?String(v).trim():v;
+  }
+  this._emit(next as Config);
+ }
  protected render(){
   if(!this.config)return nothing;
-  const card=this.config.card??'complete';
-  return html`<p class="note">Choisissez ce que montre la carte. Le contrat, les réglages et les extensions se règlent dans
-    <a href="/hestia/energie" @click=${follow}>l’onglet Énergie</a>.</p>
-   <div class="formats" role="radiogroup" aria-label="Format">${FORMATS.map(([value,icon,name,text])=>html`<button type="button" role="radio" aria-checked=${value===card}
-     class=${value===card?'on':''} @click=${()=>{if(value!==card)this.set({card:value});}}><ha-icon icon=${icon}></ha-icon><b>${name}</b><span>${text}</span></button>`)}</div>
-   <ha-form .hass=${this.hass} .data=${{name:this.config.name??''}} .schema=${[{name:'name',selector:{text:{}}}]}
-     .computeLabel=${()=>'Titre facultatif'} .computeHelper=${()=>'Vide : « Maison ».'}
-     @value-changed=${(e:CustomEvent<{value:{name?:string}}>)=>{e.stopPropagation();this.set({name:(e.detail.value.name??'').trim()});}}></ha-form>`;
+  const card=this.config.card??'complete',kind=this._kind??kindOf(card);
+  const parts=PARTS[card]?.map(([id])=>id);
+  const data={...DEFAULTS,...(parts?{contenu:parts}:{}),...this.config};
+  return html`
+   <ha-form .hass=${this.hass} .data=${{kind}} .schema=${[{name:'kind',selector:{select:{mode:'list',options:KIND_NAMES.map(([value,label])=>({value,label}))}}}]}
+    .computeLabel=${()=>'Taille de la carte'}
+    @value-changed=${(e:CustomEvent<{value:{kind?:Kind}}>)=>{e.stopPropagation();const k=e.detail.value.kind;if(!k||k===kind)return;
+     this._kind=k;if(!KINDS[k].includes(card))this._format(KINDS[k][0]);}}></ha-form>
+   <div class="formats" role="radiogroup" aria-label="Format">${KINDS[kind].map(value=>{const [icon,name,text]=FORMAT_INFO[value];
+    return html`<button type="button" role="radio" aria-checked=${value===card} class=${value===card?'on':''}
+     @click=${()=>{if(value!==card)this._format(value);}}><ha-icon icon=${icon}></ha-icon><b>${name}</b><span>${text}</span></button>`;})}</div>
+   <p class="note">${KIND_NOTE[kind]} Le contrat, les réglages et les extensions se règlent dans <a href="/hestia/energie" @click=${follow}>l’onglet Énergie</a>.</p>
+   <ha-form .hass=${this.hass} .data=${data} .schema=${schemaOf(card,this.config)}
+    .computeLabel=${(s:{name:string})=>LABELS[s.name]??s.name} .computeHelper=${(s:{name:string})=>HELPERS[s.name]}
+    @value-changed=${(e:CustomEvent<{value:Record<string,unknown>}>)=>{e.stopPropagation();this._changed(e.detail.value);}}></ha-form>`;
  }
 }
 if(!customElements.get('hestia-energy-card-editor'))customElements.define('hestia-energy-card-editor',EnergyEditor);
