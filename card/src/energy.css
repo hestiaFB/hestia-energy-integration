@@ -471,3 +471,18 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .vtank span { position:absolute; white-space:nowrap; font-size:var(--nw-fs-small); color:var(--nw-fg2); transform:translateX(-50%); }
 .vtank > b span { bottom:100%; margin-bottom:2px; font-weight:500; }
 .vtank > em span { top:100%; margin-top:2px; }
+
+/* ── 1.2.0: the cards by family (maquette « Éditeur des cartes Énergie », 27 Dec. 2026) ── */
+:host([notitles]) ha-card:not(.sheet) .nw-panel-head h3 { display:none; }
+.flow2.still .fline i, .flow2.still .fvline i { display:none; }
+.go.dim { opacity:.5; }
+@container (min-width:680px) { .periods.one { grid-template-columns:1fr; } }
+.sec.solo { border-top:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+.sec.solo .nw-fold-head { cursor:default; pointer-events:none; }
+.sec.solo .nw-fold-head .nw-chevron { display:none; }
+ha-card.mini { flex-direction:row; align-items:center; gap:10px; padding:10px 14px; min-height:0; }
+ha-card.mini .ico { flex:none; width:28px; height:28px; border-radius:9px; }
+ha-card.mini .mw { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+ha-card.mini .mv { margin-left:auto; display:flex; gap:10px; align-items:baseline; white-space:nowrap; font-variant-numeric:tabular-nums; }
+ha-card.mini .mv b { font-weight:600; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+ha-card.mini .mv b.first { font-size:var(--nw-fs-case); color:var(--nw-fg); }

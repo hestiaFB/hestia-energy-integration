@@ -76,6 +76,77 @@ try {
   assert.ok(sheet.stillInside, 'Tab stays in the sheet');
   assert.ok(sheet.closed, 'Échap closes the sheet');
   assert.ok(sheet.back, 'the focus comes back to the button');
+
+  // 3. Every format, and the settings of the editor (maquette « Éditeur des cartes Énergie », 27 Dec. 2026): each card
+  // draws, without an error, with its parts ticked, left out or reordered.
+  const formats = await page.evaluate(async raw => {
+    const message = JSON.parse(raw);
+    const connection = { subscribeMessage: async callback => { setTimeout(() => callback({ version: 1, view: message }), 0); return async () => {}; } };
+    const cases = [
+      ...['complete', 'horloge', 'maintenant', 'aujourdhui', 'mois', 'conseils', 'soleil', 'chauffage', 'veille', 'eau', 'gaz', 'appareils', 'pointe',
+        'contrat', 'chauffe_eau', 'etiquette', 'batterie_virtuelle', 'tuile', 'mini'].map(card => ({ card })),
+      { card: 'complete', tete: 'bandeau', section_mois: false, maintenant: ['phrase'], usage: ['jauge'], rubriques: ['gaz', 'soleil'], grises: true, chiffre: 'kwh', comparer: false, note: false },
+      { card: 'complete', tete: 'rien', section_maintenant: false, section_aujourdhui: false, section_usage: false, section_economiser: false },
+      { card: 'maintenant', contenu: ['phrase', 'flux'], unite: 'w', bulles: false, titres: false },
+      { card: 'aujourdhui', contenu: ['heures', 'tuiles'], chiffre: 'kwh' },
+      { card: 'mois', contenu: [] },
+      { card: 'conseils', contenu: ['tuiles'], periode: 'mois' },
+      { card: 'contrat', contenu: ['journee', 'prix'] },
+      { card: 'chauffe_eau', contenu: ['plan'], cout: 'mois', marche_forcee: false },
+      { card: 'appareils', appareils: 'tous' },
+      { card: 'tuile', valeur: 'euros', phrase: 'rien', pastille: false },
+      { card: 'mini', valeurs: ['prix', 'jour', 'periode'], mots: false },
+    ];
+    const out = [];
+    for (const c of cases) {
+      const card = document.createElement('hestia-energy-card');
+      card.setConfig({ type: 'custom:hestia-energy-card', ...c });
+      card.preview = true;
+      document.body.append(card);
+      card.hass = { connection, states: {}, language: 'fr' };
+      for (let i = 0; i < 50 && !card.shadowRoot?.querySelector('ha-card'); i++) await new Promise(r => setTimeout(r, 20));
+      await new Promise(r => setTimeout(r, 30)); await card.updateComplete;
+      const root = card.shadowRoot;
+      out.push({ c, cards: root?.querySelectorAll('ha-card').length ?? 0, text: (root?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        panels: [...(root?.querySelectorAll('.nw-panel-head h3') ?? [])].map(h => h.textContent.trim()),
+        bubbles: root?.querySelectorAll('.flow2.still').length ?? 0, force: !!root?.querySelector('.whb') });
+      card.remove();
+    }
+    // The editor: a format change drops the list of parts; a setting at its default is not written.
+    const ed = document.createElement('hestia-energy-card-editor');
+    const seen = [];
+    ed.addEventListener('config-changed', e => seen.push(e.detail.config));
+    ed.setConfig({ type: 'custom:hestia-energy-card', card: 'contrat', contenu: ['prix'] });
+    document.body.append(ed); await ed.updateComplete;
+    const tiles = [...ed.shadowRoot.querySelectorAll('.formats button')].map(b => b.querySelector('b').textContent);
+    ed.shadowRoot.querySelectorAll('.formats button')[0].click(); await ed.updateComplete;
+    const forms = ed.shadowRoot.querySelectorAll('ha-form');
+    forms[1].dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...forms[1].data, unite: 'w', titres: true } } }));
+    const schemas = {};
+    for (const card of ['complete', 'horloge', 'tuile', 'mini', 'chauffe_eau']) {
+      ed.setConfig({ type: 'custom:hestia-energy-card', card }); await ed.updateComplete;
+      schemas[card] = ed.shadowRoot.querySelectorAll('ha-form')[1].schema.map(s => s.title ?? s.name);
+    }
+    ed.remove();
+    return { out, tiles, seen, schemas };
+  }, view);
+  for (const f of formats.out) {
+    assert.ok(f.cards >= 1, `${JSON.stringify(f.c)}: no card`);
+    assert.ok(f.text.length > 10, `${JSON.stringify(f.c)}: empty card`);
+    assert.doesNotMatch(f.text, /undefined|NaN|\[object/, `${JSON.stringify(f.c)}: ${f.text.slice(0, 200)}`);
+  }
+  const of = c => formats.out.find(f => JSON.stringify(f.c) === JSON.stringify(c));
+  assert.equal(of({ card: 'maintenant', contenu: ['phrase', 'flux'], unite: 'w', bulles: false, titres: false }).bubbles, 1, 'bubbles stop');
+  assert.ok(!of({ card: 'chauffe_eau', contenu: ['plan'], cout: 'mois', marche_forcee: false }).force, 'no forced run button');
+  assert.deepEqual(of({ card: 'contrat', contenu: ['journee', 'prix'] }).panels.filter(h => /prix|journée/i.test(h)).length > 0, true);
+  assert.deepEqual(formats.tiles, ['En ce moment', 'Aujourd’hui', 'Ce mois-ci', 'Conseils', 'Soleil', 'Chauffage', 'Veille', 'Eau', 'Gaz', 'Appareils', 'Pointe',
+    'Contrat', 'Chauffe-eau', 'Étiquette', 'Batterie virtuelle']);
+  assert.deepEqual(formats.seen[0], { type: 'custom:hestia-energy-card', card: 'maintenant' }, 'a new format drops the parts');
+  assert.deepEqual(formats.seen[1], { type: 'custom:hestia-energy-card', card: 'maintenant', unite: 'w' }, 'only what changed is written');
+  assert.deepEqual(formats.schemas.complete, ['name', 'Haut de la carte', 'En ce moment', 'Aujourd’hui et ce mois-ci', 'Votre contrat, bien utilisé', 'Pour économiser', 'En détail', 'Fonctionnalités']);
+  assert.deepEqual(formats.schemas.tuile, ['name', 'Affichage', 'Fonctionnalités']);
+  assert.deepEqual(formats.schemas.chauffe_eau, ['name', 'Contenu', 'Affichage', 'Fonctionnalités']);
+  console.log(`Carte : ${formats.out.length} formats et réglages dessinés, éditeur : OK`);
   assert.deepEqual(errors, []);
   console.log('Carte : erreur sans boucle, feuille de détail au clavier : OK');
 } finally {

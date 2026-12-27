@@ -4,6 +4,7 @@ import charte from './ui/hestia-charte.css';
 import energy from './energy.css';
 import './editor';
 import {follow,type Connection} from './stream';
+import {RUBRICS,FORMATS,RUBRIC_DEFAULT,PARTS,NOW_PARTS,USAGE_PARTS,MINI_VALUES,MINI_DEFAULT,picked,type Config,type Rubric,type Press} from './formats';
 
 /* Hestia Énergie's card, after the cards' mock-up 2 (docs/maquette-cartes-2.html, validated by Frank on 8 Nov. 2026):
    1 · the tile: « Énergie · en ce moment », one sentence, one figure (card: tuile)
@@ -74,9 +75,7 @@ type Device={nom:string;type:string;kwh:number;soleil:number;nuit:number;pleines
 type Usage={jours:number;part_hc:number;seuil_hc:number|null;part_hc_chauffe_eau:number|null;base_de_plus:number|null;
  prix:{soleil:number|null;hc:number;hp:number};appareils:Device[];euros_an:number;soleil_mois:{mois:string;jours:number;sur:number}[];
  puissance?:{kva:number;jours:number;pointe_w:number;plus_bas:{kva:number;jours_au_dessus:number;euros_an:number|null}}|null};
-type Config={type:string;card?:string;name?:string};
 
-const RUBRICS=['soleil','chauffage','veille','eau','gaz','appareils','pointe','contrat','chauffe_eau','etiquette','batterie_virtuelle'] as const;
 /** « L’étiquette de votre maison » (1.1.0b1, engine/label.py): the year on the DPE’s scale. A card of its own only. */
 type Label={pret:boolean;lettre?:string;kwh_m2?:number;suivante?:{lettre:string;ecart:number}|null;surface?:number;
  maison?:{kwh_m2:number;lettre:string};epoque:{lettres:string[];texte:string}|null;dpe:string|null;manque?:{id:string;titre:string;texte:string}};
@@ -101,7 +100,6 @@ const deviceIcon=(p:Piste)=>p.id==='chauffe_eau_heures'?'heater':/vaisselle/i.te
 const hm=(m:number)=>{const h=Math.floor(m/60)%24,mm=m%60;return mm?`${h}\u00a0h\u00a0${String(mm).padStart(2,'0')}`:`${h}\u00a0h`;};
 const PISTE_LOOK:Record<string,[string,string]>={veille_haute:['moon','--nw-watch'],contrat_base:['doc','--nw-benefit'],
  jour_inhabituel:['home','--nw-home'],budget_mois:['doc','--nw-home'],chauffe_eau_heures:['drop','--nw-cold'],machine_heures:['clock','--nw-home']};
-type Rubric=typeof RUBRICS[number];
 
 /* Icons of the mock-up, drawn at the stroke (constants: never built from data). */
 const I:Record<string,string>={
@@ -146,6 +144,10 @@ const cap=(s:string)=>s.charAt(0).toUpperCase()+s.slice(1);
 /** A link to the hub's page, opened inside Home Assistant (no reload). */
 const toHub=(e:MouseEvent)=>{e.preventDefault();history.pushState(null,'',(e.currentTarget as HTMLAnchorElement).getAttribute('href')??'/hestia/energie');
  window.dispatchEvent(new CustomEvent('location-changed',{bubbles:true,composed:true}));};
+/** A rubric's look in « En détail » when it has nothing to show (greyed). */
+const RUBRIC_LOOK:Record<string,[string,string,string]>={soleil:['sun','--nw-sun','Soleil'],chauffage:['flame','--nw-heat','Chauffage'],veille:['moon','--nw-watch','Veille'],
+ eau:['drop','--nw-water','Eau'],gaz:['flame','--nw-act','Gaz'],appareils:['plug','--nw-home','Appareils'],pointe:['bolt','--nw-grid','Pointe'],contrat:['doc','--nw-benefit','Contrat'],
+ chauffe_eau:['heater','--nw-water','Chauffe-eau'],etiquette:['home','--nw-home','Étiquette'],batterie_virtuelle:['battery','--nw-sun','Batterie virtuelle']};
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const SHORT=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
 const LEVEL:Record<string,string>={bleu:'ok',vert:'benefit',orange:'action',rouge:'urgent'};
@@ -200,10 +202,12 @@ const H_TICKS=html`<div class="ticks"><span>0 h</span><span>6 h</span><span>12 h
 
 class HestiaEnergyCard extends LitElement {
  static styles=[unsafeCSS(charte),unsafeCSS(energy)];
- static properties={preview:{type:Boolean},editMode:{type:Boolean},_span:{state:true},_wspan:{state:true},_view:{state:true},_open:{state:true},_folded:{state:true},_error:{state:true},_hover:{state:true},_pin:{state:true}};
+ static properties={preview:{type:Boolean},editMode:{type:Boolean},_span:{state:true},_wspan:{state:true},_view:{state:true},_open:{state:true},_folded:{state:true},_error:{state:true},_hover:{state:true},_pin:{state:true},_popup:{state:true}};
  declare preview?:boolean;declare editMode?:boolean;declare _span?:Span;declare _wspan?:'jour'|'semaine'|'mois';declare _view?:View;declare _open?:Rubric;declare _folded:Set<string>;declare _error?:string;
  /** The clock's hour under the pointer or the focus, and the one pinned by a click or a tap (the magnifier). */
  declare _hover?:number;declare _pin?:number;
+ /** The complete card over the page (a tap or a long press on another card), and the parts the card shows. */
+ declare _popup?:boolean;private _parts?:string[];
  private _hass?:Hass;private _config:Config={type:'custom:hestia-energy-card',card:'complete'};private _stop?:()=>void;private _again?:number;
  constructor(){super();this._folded=new Set();}
 
@@ -211,12 +215,14 @@ class HestiaEnergyCard extends LitElement {
  static getConfigElement(){return document.createElement('hestia-energy-card-editor');}
  setConfig(config:Config){
   const card=config.card??'complete';
-  if(card!=='complete'&&card!=='tuile'&&card!=='conseils'&&!RUBRICS.includes(card as Rubric))throw new Error(`card: ${card} ? (complete, tuile, conseils, ${RUBRICS.join(', ')})`);
+  if(!FORMATS.includes(card))throw new Error(`card: ${card} ? (${FORMATS.join(', ')})`);
   this._config={...config,card};
+  // Without the panels' titles, only their figures (the editor's « Titres des parties »).
+  this.toggleAttribute('notitles',config.titres===false);
  }
- getCardSize(){return this._config.card==='tuile'?2:8;}
+ getCardSize(){const c=this._config.card;return c==='mini'?1:c==='tuile'?2:c==='complete'?8:4;}
  // Like Hestia Weather: the full card (and the advice) take the whole width of the view; the others a section's.
- getGridOptions(){const c=this._config.card;return c==='complete'||c==='conseils'?{columns:'full',rows:'auto'}:{columns:12,rows:'auto',min_columns:6};}
+ getGridOptions(){const c=this._config.card;return c==='complete'||c==='conseils'?{columns:'full',rows:'auto'}:c==='mini'?{columns:12,rows:'auto',min_columns:3}:{columns:12,rows:'auto',min_columns:6};}
  // The view comes from one subscription shared by every Énergie card of the page (stream.ts): whole once, then only
  // what changed, as soon as it changes. The card never recomputes anything, and never asks on its own.
  set hass(hass:Hass){
@@ -226,8 +232,37 @@ class HestiaEnergyCard extends LitElement {
   // 3 Dec. 2026: a card in error asked again at every change of the home).
   if(other||(!this._stop&&this._again===undefined))this._follow();
  }
- connectedCallback(){super.connectedCallback();this._follow();}
- disconnectedCallback(){super.disconnectedCallback();this._unfollow();}
+ connectedCallback(){super.connectedCallback();this._follow();
+  this.addEventListener('click',this._tap);this.addEventListener('pointerdown',this._down);
+  for(const e of ['pointerup','pointercancel','pointerleave'])this.addEventListener(e,this._up);}
+ disconnectedCallback(){super.disconnectedCallback();this._unfollow();
+  this.removeEventListener('click',this._tap);this.removeEventListener('pointerdown',this._down);
+  for(const e of ['pointerup','pointercancel','pointerleave'])this.removeEventListener(e,this._up);}
+ /* A tap and a long press away from a button (the editor's « Fonctionnalités »), as in Hestia Weather: the complete card
+    over the page, the Énergie tab, a page, or nothing (the default). A button, a link, an hour of the clock keep theirs. */
+ private _press?:number;private _held=false;
+ private _own(e:Event){return e.composedPath().some(n=>n instanceof Element&&n.matches('button,a,input,select,textarea,[role=button],[role=tab],.ov'));}
+ private _down=(e:PointerEvent)=>{
+  window.clearTimeout(this._press);this._held=false;
+  if(this._own(e)||(this._config.hold_action??'rien')==='rien')return;
+  this._press=window.setTimeout(()=>{this._held=true;this._do(this._config.hold_action!);},500);
+ };
+ private _up=()=>{window.clearTimeout(this._press);};
+ private _tap=(e:MouseEvent)=>{
+  if(this._held){this._held=false;return;}
+  if(!this._own(e))this._do(this._config.tap_action??'rien');
+ };
+ private _do(a:Press){
+  if(this.editMode||this.preview)return;
+  if(a==='complete'&&this._config.card!=='complete')this._popup=true;
+  else if(a==='onglet'||(a==='page'&&this._config.page)){
+   history.pushState(null,'',a==='page'?this._config.page!:'/hestia/energie');
+   window.dispatchEvent(new CustomEvent('location-changed',{bubbles:true,composed:true}));
+  }
+ }
+ /** A part the household left out of this card (its « Contenu »): hidden. Over the page (« En détail »), all of them. */
+ private _show(id?:string){return !id||!this._parts||this._parts.includes(id);}
+ private _order(id?:string){const i=id&&this._parts?this._parts.indexOf(id):-1;return i<0?'':`order:${i}`;}
  private _unfollow(){this._stop?.();this._stop=undefined;window.clearTimeout(this._again);this._again=undefined;}
  private _follow(){
   this._unfollow();
@@ -247,16 +282,40 @@ class HestiaEnergyCard extends LitElement {
   const hide=card==='chauffage'&&!v.cout_chauffage&&!this.preview&&!this.editMode;
   this.style.display=hide?'none':'';
   if(hide)return nothing;
-  if(card==='tuile')return this._tile(v);
-  if(card==='conseils')return this._advice(v);
-  if(card!=='complete')return html`<ha-card>${this._detail(v,card as Rubric,false)}</ha-card>`;
-  return html`${this._full(v)}${this._sheet(v)}`;
+  const parts=PARTS[card!];
+  this._parts=card!=='complete'&&parts?picked(this._config.contenu,parts):undefined;
+  const body=this._card(v,card!);
+  this._parts=undefined;
+  return html`${body}${this._sheet(v)}${this._popup?this._big(v):nothing}`;
+ }
+ private _card(v:View,card:string){
+  switch(card){
+   case 'complete':this._parts=undefined;return this._full(v);
+   case 'tuile':return this._tile(v);
+   case 'mini':return this._mini(v);
+   case 'conseils':return this._advice(v);
+   case 'horloge':return this._clockCard(v);
+   case 'maintenant':return this._nowCard(v);
+   case 'aujourdhui':return this._todayCard(v);
+   case 'mois':return this._monthCard(v);
+   default:return html`<ha-card>${this._detail(v,card as Rubric,false)}</ha-card>`;
+  }
+ }
+ /** The complete card over the page, as Hestia Weather opens its own. */
+ private _big(v:View){
+  const keep=this._parts;this._parts=undefined;
+  const big=html`<div class="ov" @click=${(e:Event)=>{if(e.target===e.currentTarget)this._popup=undefined;}}
+   @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();this._popup=undefined;}}}>
+   <div class="sheet pop" role="dialog" aria-modal="true" aria-label="Énergie">${this._full(v,true)}</div></div>`;
+  this._parts=keep;
+  return big;
  }
 
  /** The detail sheet over the card: the focus goes in (its « Fermer »), stays in while it is open (Tab goes round), and
      comes back to what opened it (review of 3 Dec. 2026: with the keyboard it could not be closed). */
  private _sheet(v:View){
   if(!this._open)return nothing;
+  this._parts=undefined;
   return html`<div class="ov" @click=${(e:Event)=>{if(e.target===e.currentTarget)this._open=undefined;}} @keydown=${this._sheetKey}>
    <ha-card class="sheet" role="dialog" aria-modal="true" tabindex="-1">${this._detail(v,this._open,true)}</ha-card></div>`;
  }
@@ -337,35 +396,45 @@ class HestiaEnergyCard extends LitElement {
 
  /* ── 1 · The tile ── */
  private _tile(v:View){
-  const b=v.direct?.bandeau,c=b?TONE[b.couleur]??'--nw-benefit':'--nw-benefit',live=this._live(v);
-  const pill:[string,string]|undefined=b?[b.pastille,c]:undefined,head={ic:'home',c:'--nw-home',subject:'Énergie',pill,over:false};
-  // Nothing to do now: the tile gives the advice « à froid » worth the most (maquette des cartes 3).
-  const best=(v.pistes??[]).find(p=>p.euros_an!=null);
+  const b=v.direct?.bandeau,c=b?TONE[b.couleur]??'--nw-benefit':'--nw-benefit',live=this._live(v),o=this._config;
+  const pill:[string,string]|undefined=b&&o.pastille!==false?[b.pastille,c]:undefined,head={ic:'home',c:'--nw-home',subject:o.name??'Énergie',pill,over:false};
+  // Nothing to do now: the tile gives the advice « à froid » worth the most (maquette des cartes 3). « La phrase » of the
+  // editor: only what to do now, or nothing.
+  const best=o.phrase==='faire'||o.phrase==='rien'?undefined:(v.pistes??[]).find(p=>p.euros_an!=null);
+  const why=(say:unknown)=>o.phrase==='rien'?undefined:say;
+  // « Le chiffre »: the euros or the kWh since midnight, in place of the power of the moment.
+  const s=v.jusqu_ici,day=o.valeur==='euros'||o.valeur==='kwh';
+  if(day&&s){const euros=o.valeur==='euros'&&s.euros!=null;
+   return html`<ha-card class="tile">${this._ans({...head,period:'depuis minuit',...(euros?{val:eur(s.euros!),unit:'€'}:{val:kwh(s.kwh),unit:'kWh'}),cap:'pour toute la maison',
+    why:why(live?(b?.couleur==='bleu'&&best?html`Rien à faire maintenant. ${this._saySave(best)}`:this._nowSay(v,false)):best?this._saySave(best):undefined)})}</ha-card>`;}
   if(live)return html`<ha-card class="tile">${this._ans({...head,period:'en ce moment',val:kw(v.direct!.maison_w),unit:'kW',cap:'pour toute la maison',
-   why:b?.couleur==='bleu'&&best?html`Rien à faire maintenant. ${this._saySave(best)}`:this._nowSay(v,false)})}</ha-card>`;
+   why:why(b?.couleur==='bleu'&&best?html`Rien à faire maintenant. ${this._saySave(best)}`:this._nowSay(v,false))})}</ha-card>`;
   // The latest whole day: yesterday, or the day before while Enedis has not sent yesterday (HA Linky, palier 0).
-  const y=v.dernier_jour,day=dayName(y?.jour);
+  const y=v.dernier_jour,yday=dayName(y?.jour);
   if(!y)return html`<ha-card class="tile">${this._ans({...head,period:'',msg:'Les premiers jours arrivent',why:'Enedis envoie chaque journée le lendemain.'})}</ha-card>`;
-  return html`<ha-card class="tile">${this._ans({...head,period:day,...(y.euros!=null?{val:eur(y.euros),unit:'€'}:{val:kwh(y.kwh_achetes),unit:'kWh'}),
-   cap:'pour toute la maison',why:best?this._saySave(best):y.euros!=null?html`<b>${kwh(y.kwh_achetes)} kWh</b> achetés au réseau${y.soleil_couvre!=null?html` ; le soleil a couvert <b>${y.soleil_couvre} %</b> de la maison`:''}.`:'Le prix sera connu avec le contrat.'})}</ha-card>`;
+  return html`<ha-card class="tile">${this._ans({...head,period:yday,...(y.euros!=null?{val:eur(y.euros),unit:'€'}:{val:kwh(y.kwh_achetes),unit:'kWh'}),
+   cap:'pour toute la maison',why:o.phrase==='rien'?undefined:best?this._saySave(best):y.euros!=null?html`<b>${kwh(y.kwh_achetes)} kWh</b> achetés au réseau${y.soleil_couvre!=null?html` ; le soleil a couvert <b>${y.soleil_couvre} %</b> de la maison`:''}.`:'Le prix sera connu avec le contrat.'})}</ha-card>`;
  }
 
  /* ── 2 · The full card ── */
- private _full(v:View){
-  const b=v.direct?.bandeau,now=new Date();
-  const when=now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+clock(now);
-  const dial=this._clock(v);
+ private _full(v:View,pop=false){
+  const c=this._config,b=v.direct?.bandeau,now=new Date(),top=c.tete??'horloge';
+  const when=c.date===false?'':now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+clock(now);
+  const dial=top==='horloge'?this._clock(v):undefined;
   // Without live power, « En ce moment » only says the price: the clock already does.
-  const secs=[dial&&!this._live(v)?nothing:this._nowSection(v),this._todaySection(v),this._monthSection(v)].filter(s=>s!==nothing);
-  return html`<ha-card>
-   <div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div><div class="when">${when}</div></div>
-   ${dial??(b&&this._live(v)?html`<div class="nw-band nw-glass" data-level=${LEVEL[b.couleur]??'ok'}><div class="nw-band-row"><span class="nw-band-pic box">${icon(BANNER_ICON[b.id]??'home')}</span>
+  const secs=[c.section_maintenant===false||dial&&!this._live(v)?nothing:this._nowSection(v),c.section_aujourdhui===false?nothing:this._todaySection(v),
+   c.section_mois===false?nothing:this._monthSection(v)].filter(s=>s!==nothing);
+  const goes=this._goes(v);
+  return html`<ha-card class=${pop?'sheet':''}>
+   <div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}
+    ${pop?html`<button class="d-close" aria-label="Fermer" @click=${()=>{this._popup=undefined;}}>×</button>`:nothing}</div>
+   ${dial??(top!=='rien'&&b&&this._live(v)?html`<div class="nw-band nw-glass" data-level=${LEVEL[b.couleur]??'ok'}><div class="nw-band-row"><span class="nw-band-pic box">${icon(BANNER_ICON[b.id]??'home')}</span>
     <div class="nw-band-text"><p class="nw-band-kicker">En ce moment</p><p class="nw-band-title">${b.titre}</p>${b.pourquoi||this._periodSay(v)?html`<p class="nw-band-line">${b.pourquoi||this._periodSay(v)}</p>`:nothing}</div></div></div>`:nothing)}
-   <div class="periods${secs.length===2?' two':''}">${secs}</div>
-   ${v.usage?this._section('usage','Votre contrat, bien utilisé','sur 12 mois',this._usage(v)):nothing}
-   ${this._coachOf(v)?this._section('save','Pour économiser',this._coachSum(v),this._coach(v))
+   ${secs.length?html`<div class="periods${secs.length===2?' two':secs.length===1?' one':''}">${secs}</div>`:nothing}
+   ${v.usage&&c.section_usage!==false?this._section('usage','Votre contrat, bien utilisé','sur 12 mois',this._usage(v)):nothing}
+   ${c.section_economiser===false?nothing:this._coachOf(v)?this._section('save','Pour économiser',this._coachSum(v),this._coach(v))
      :v.pistes?.length?this._section('save','Pour économiser','sur 12 mois, en euros',html`<div class="pistes better">${v.pistes.slice(0,6).map(p=>p.maintenant?this._better(p):this._piste(p))}</div>`):nothing}
-   ${this._section('more','En détail','touchez pour ouvrir',html`<div class="more">${this._goes(v)}</div>`)}
+   ${goes.length?this._section('more','En détail','touchez pour ouvrir',html`<div class="more">${goes}</div>`):nothing}
   </ha-card>`;
  }
  /** The 24-hour clock: one stroke an hour, out from the ring for what was bought (peak hours warm, off-peak hours cold),
@@ -392,7 +461,7 @@ class HestiaEnergyCard extends LitElement {
   const spokes:Spoke[]=[];let bought=0,anySun=false,anyNext=false;
   for(let i=0;i<24;i++){
    const h=hours[i],future=known&&i>now.getHours();
-   const val=future?yday[i]?.achat??null:h?.achat??null,sunV=future?null:(h?.soleil??0)>=.01?h!.soleil:null;
+   const val=future?(this._config.hier===false?null:yday[i]?.achat??null):h?.achat??null,sunV=future?null:(h?.soleil??0)>=.01?h!.soleil:null;
    if(!future&&val!=null)bought+=val;
    if(sunV!=null)anySun=true;if(future&&val!=null)anyNext=true;
    spokes.push({i,cls:future?'next':hc(i)?'off':'peak',val,sun:sunV,future});
@@ -420,15 +489,6 @@ class HestiaEnergyCard extends LitElement {
   const tempo=this._tempo(d);
   // « Aujourd'hui » (1.1.0, Frank on 4 Dec. 2026): one tile per energy measured, the quantity in big, the euros under
   // it, and what it splits into. The price of a kWh is in « Votre contrat, bien utilisé », the busiest hour in its card.
-  let peak=0,off=0;for(let i=0;i<24;i++){const a=today[i]?.achat;if(a!=null){if(hc(i))off+=a;else peak+=a;}}
-  const split=(parts:[string,number,string][])=>{const all=parts.reduce((t,[,x])=>t+x,0);return all>0.05?parts.filter(([,x])=>x>0):null;};
-  type Tile={k:string;val:string;unit:string;money:number|null;word:string;c:string;bar:[string,number,string][]|null};
-  const tiles:Tile[]=known?(v.aujourdhui??[]).map(t=>t.id==='soleil'?{k:'Soleil',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'gagnés',c:'--nw-sun',
-     bar:t.utilise_kwh!=null?split([['--nw-sun',t.utilise_kwh,`${kwh(t.utilise_kwh)} utilisés`],['--nw-line',t.revendu_kwh??0,`${kwh(t.revendu_kwh??0)} ${v.batterie_virtuelle?.niveau_kwh!=null?'mis de côté':'revendus'}`]]):null}
-    :t.id==='electricite'?{k:'Électricité',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'dépensés',c:'--nw-home',
-     bar:ranges.length?split([['--nw-home',peak,`${kwh(peak)} en heures pleines`],['--nw-cold',off,`${kwh(off)} en creuses`]]):null}
-    :t.id==='gaz'?{k:'Gaz',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'dépensés',c:'--nw-act',bar:null}
-    :{k:'Eau',val:num(t.litres??0,0),unit:'L',money:t.euros,word:'dépensés',c:'--nw-water',bar:null}):[];
   const title=live&&b?b.titre:`${known?'Aujourd\'hui':cap(dayName(y?.jour))}, en un tour d'horloge`;
   const line=live&&b?(b.pourquoi||this._periodSay(v)):known?'':'Le compteur envoie chaque journée le lendemain.';
   const label=`${known?'Aujourd\'hui':cap(dayName(y?.jour))} heure par heure : ${kwh(bought)} kWh achetés au réseau${sunKwh!=null&&sunKwh>=.05?`, ${kwh(sunKwh)} kWh de soleil`:''}.`;
@@ -446,16 +506,32 @@ class HestiaEnergyCard extends LitElement {
     <g class="hits">${hits}</g>
    </svg>
    <div class="ct">
-    ${live&&b?html`<p class="nw-label">En ce moment</p>`:nothing}
-    <p class="ctt">${title}</p>${line?html`<p class="ans-w">${line}</p>`:nothing}
-    ${tempo?html`<div class="cstats"><div class="cstat" style="--c:var(${tempo[3]})"><span>${tempo[0]}</span><b>${tempo[1]}</b><small>${tempo[2]}</small></div></div>`:nothing}
-    ${tiles.length?html`<p class="cday">Aujourd’hui</p><div class="cstats">${tiles.map(t=>html`<div class="cstat" style="--c:var(${t.c})"><span><i></i>${t.k}</span><b>${t.val}<small class="u"> ${t.unit}</small></b>${t.money!=null?html`<small><strong>${eur(t.money)} €</strong> ${t.word}</small>`:nothing}
-     ${t.bar?html`<div class="cbar">${t.bar.map(([c,x])=>html`<i style="flex:${x};background:var(${c})"></i>`)}</div><div class="cbk">${t.bar.map(([c,,l])=>html`<span><i style="background:var(${c})"></i>${l}</span>`)}</div>`:nothing}</div>`)}</div>`:nothing}
-    <div class="nw-legend">${ranges.length?html`<span><i style="--c:var(--nw-home)"></i>heures pleines</span><span><i style="--c:var(--nw-cold)"></i>heures creuses</span>`:html`<span><i style="--c:var(--nw-home)"></i>acheté</span>`}
+    ${this._show('phrase')?html`${live&&b?html`<p class="nw-label">En ce moment</p>`:nothing}
+    <p class="ctt">${title}</p>${line?html`<p class="ans-w">${line}</p>`:nothing}`:nothing}
+    ${tempo&&this._show('tempo')?html`<div class="cstats"><div class="cstat" style="--c:var(${tempo[3]})"><span>${tempo[0]}</span><b>${tempo[1]}</b><small>${tempo[2]}</small></div></div>`:nothing}
+    ${this._show('tuiles')?this._todayTiles(v):nothing}
+    ${this._show('legende')?html`<div class="nw-legend">${ranges.length?html`<span><i style="--c:var(--nw-home)"></i>heures pleines</span><span><i style="--c:var(--nw-cold)"></i>heures creuses</span>`:html`<span><i style="--c:var(--nw-home)"></i>acheté</span>`}
      ${anySun?html`<span><i style="--c:var(--nw-sun)"></i>soleil produit</span>`:nothing}${anyNext?html`<span><i style="--c:color-mix(in srgb, var(--nw-fg) 18%, transparent)"></i>hier, à la même heure</span>`:nothing}
-     <span class="hint">touchez une heure pour ses chiffres</span></div>
+     <span class="hint">touchez une heure pour ses chiffres</span></div>`:nothing}
    </div>
   </div>`;
+ }
+ /** « Aujourd'hui » (1.1.0, Frank on 4 Dec. 2026): one tile per energy measured, the quantity in big, the euros under
+     it, and what it splits into. Only once today has an hour. */
+ private _todayTiles(v:View){
+  const today=v.heures?.aujourdhui??[],known=today.some(h=>h.achat!=null),ranges=offpeak(v.heures_creuses);
+  const hc=(i:number)=>ranges.some(([a,b])=>i*60+30>=a&&i*60+30<b);
+  let peak=0,off=0;for(let i=0;i<24;i++){const a=today[i]?.achat;if(a!=null){if(hc(i))off+=a;else peak+=a;}}
+  const split=(parts:[string,number,string][])=>{const all=parts.reduce((t,[,x])=>t+x,0);return all>0.05?parts.filter(([,x])=>x>0):null;};
+  type Tile={k:string;val:string;unit:string;money:number|null;word:string;c:string;bar:[string,number,string][]|null};
+  const tiles:Tile[]=known?(v.aujourdhui??[]).map(t=>t.id==='soleil'?{k:'Soleil',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'gagnés',c:'--nw-sun',
+     bar:t.utilise_kwh!=null?split([['--nw-sun',t.utilise_kwh,`${kwh(t.utilise_kwh)} utilisés`],['--nw-line',t.revendu_kwh??0,`${kwh(t.revendu_kwh??0)} ${v.batterie_virtuelle?.niveau_kwh!=null?'mis de côté':'revendus'}`]]):null}
+    :t.id==='electricite'?{k:'Électricité',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'dépensés',c:'--nw-home',
+     bar:ranges.length?split([['--nw-home',peak,`${kwh(peak)} en heures pleines`],['--nw-cold',off,`${kwh(off)} en creuses`]]):null}
+    :t.id==='gaz'?{k:'Gaz',val:kwh(t.kwh),unit:'kWh',money:t.euros,word:'dépensés',c:'--nw-act',bar:null}
+    :{k:'Eau',val:num(t.litres??0,0),unit:'L',money:t.euros,word:'dépensés',c:'--nw-water',bar:null}):[];
+  return html`${tiles.length?html`<p class="cday">Aujourd’hui</p><div class="cstats">${tiles.map(t=>html`<div class="cstat" style="--c:var(${t.c})"><span><i></i>${t.k}</span><b>${t.val}<small class="u"> ${t.unit}</small></b>${t.money!=null?html`<small><strong>${eur(t.money)} €</strong> ${t.word}</small>`:nothing}
+     ${t.bar?html`<div class="cbar">${t.bar.map(([c,x])=>html`<i style="flex:${x};background:var(${c})"></i>`)}</div><div class="cbk">${t.bar.map(([c,,l])=>html`<span><i style="background:var(${c})"></i>${l}</span>`)}</div>`:nothing}</div>`)}</div>`:nothing}`;
  }
  /** Tempo: the colour of the day, and of tomorrow once RTE has said it (about 11 h). A red tomorrow leads: « Tempo demain · Rouge ». */
  private _tempo(d?:Direct):[string,string,string,string]|null{
@@ -481,12 +557,14 @@ class HestiaEnergyCard extends LitElement {
  /** « En ce moment » as Frank's template draws it (20 Nov. 2026): a light halo of colour around each circle, yellow-orange
      for the production, red in peak hours and blue in off-peak hours for the grid and the home; on each line, bubbles that
      grow as they reach its middle, quicker as the power grows; the water of the day in one small line under the home. */
+ /** « En ce moment »'s parts: the card's own list, else the complete card's (its « En ce moment » group). */
+ private _nowHas(id:string){return (this._parts??picked(this._config.maintenant,NOW_PARTS)).includes(id);}
  private _flow(v:View){
   const d=v.direct!,cheap=(d.periode??'').includes('hc'),tone=cheap?'--nw-cold':'--nw-level3';
   const sun=v.equipement.soleil?Math.max(0,d.soleil_w??0):null,home=Math.max(0,d.maison_w??0);
   const buying=(d.achat_w??0)>=30,selling=!buying&&(d.revente_w??0)>=30,direct=sun==null?0:Math.min(sun,home);
-  const bat=d.batterie;
-  const watt=(w:number)=>w<1000?`${num(w,0)} W`:`${num(w/1000,2)} kW`;
+  const has=(id:string)=>this._nowHas(id),bat=has('batterie')?d.batterie:null;
+  const watt=(w:number)=>w<1000||this._config.unite==='w'?`${num(w,0)} W`:`${num(w/1000,2)} kW`;
   // A light halo around each circle, stronger with the power it carries (Frank, 20 Nov.: the halo on the circle, not on a box).
   const node=(ic:string,c:string,val:string,l:string,a:number,dim=false,more:unknown=nothing)=>html`<div class="fnode${dim?' dim':''}" style="--c:var(${c});--a:${Math.min(1,Math.max(.25,a)).toFixed(2)}"><span class="fdot">${icon(ic)}</span><span class="fl">${l}</span><span class="fv">${val}</span>${more}</div>`;
   // Faster with more power: 3.2 s for a trickle, 1.2 s from 3 kW.
@@ -507,8 +585,8 @@ class HestiaEnergyCard extends LitElement {
       <span class="fv">${giving?`↑ ${watt(batW)}`:taking?`↓ ${watt(batW)}`:'au repos'}</span>${giving||taking?html`<small>${giving?'vers la maison':'en charge'}</small>`:nothing}</span></span></div>`:nothing;
 
   // The water of the day: one small line under the home, never a node that makes the tile taller (Frank, 20 Nov.).
-  const water=v.eau&&v.eau.jour_l>0?html`<span class="fw">${icon('drop')}${num(v.eau.jour_l,0)} L d'eau aujourd'hui</span>`:nothing;
-  return html`<div class="flow2${sun==null?' two':''}">
+  const water=has('eau')&&v.eau&&v.eau.jour_l>0?html`<span class="fw">${icon('drop')}${num(v.eau.jour_l,0)} L d'eau aujourd'hui</span>`:nothing;
+  return html`<div class="flow2${sun==null?' two':''}${this._config.bulles===false?' still':''}">
    ${sun!=null?html`${node('sun','--nw-prod',watt(sun),'Production',sun/1500,sun<30)}${link('--nw-prod',direct,[watt(direct),'en direct'])}`:nothing}
    ${node('home',tone,watt(home),'Maison',home/1500,false,water)}
    ${link(tone,gridW,gridSay,buying)}
@@ -528,46 +606,116 @@ class HestiaEnergyCard extends LitElement {
     <span>Le kWh coûte <b>${price(d.prix)} €</b>${this._when(d)?` ${this._when(d)}`:''}${next}.${d.couleur_demain?` Demain, jour ${d.couleur_demain}.`:''}</span></div></div>`);
   }
   // No « En marche » chips here: the Appareils card says what runs (Frank, 20 Nov. 2026).
-  return this._section('now','En ce moment',`${kw(d.maison_w)} kW pour toute la maison`,html`${this._flow(v)}
-   <div class="lines"><div class="line"><span class="ico" style="--c:var(--nw-home)">${icon('home')}</span><span>${this._nowSay(v,true)}</span></div></div>`);
+  return this._section('now','En ce moment',`${kw(d.maison_w)} kW pour toute la maison`,this._nowBody(v));
+ }
+ private _nowBody(v:View){
+  return html`${this._nowHas('flux')?this._flow(v):nothing}
+   ${this._nowHas('phrase')?html`<div class="lines"><div class="line"><span class="ico" style="--c:var(--nw-home)">${icon('home')}</span><span>${this._nowSay(v,true)}</span></div></div>`:nothing}`;
  }
  private _todaySection(v:View){
+  const d=this._today(v,this._config.comparer!==false);
+  return d?this._section('today',d[0],d[1],d[2]):nothing;
+ }
+ /** « Aujourd'hui »: its title, its period and its body; the euros first unless the kWh are asked (« Chiffre en grand »),
+     with or without yesterday at the same hour. Nothing yet: undefined. */
+ private _today(v:View,compare:boolean):[string,string,TemplateResult]|undefined{
   const s=v.jusqu_ici;
   if(s){
-   const h=new Date(s.jusqu_a).getHours(),euros=s.euros!=null&&s.hier_euros!=null;
+   const h=new Date(s.jusqu_a).getHours(),euros=this._config.chiffre!=='kwh'&&s.euros!=null&&s.hier_euros!=null;
    const a=euros?s.euros!:s.kwh,b=euros?s.hier_euros!:s.hier_kwh,gap=a-b,small=euros?Math.abs(gap)<0.1:Math.abs(gap)<0.5;
    const unit=euros?'€':'kWh',fmt=(x:number)=>euros?eur(x):kwh(x);
-   return this._section('today','Aujourd\'hui','depuis minuit',html`<div class="big"><b>${fmt(a)} ${unit}</b><span>${euros?'dépensés':'consommés'} depuis minuit</span></div>
-    <p class="say">${small?html`Comme hier à la même heure.`:html`<b>${fmt(Math.abs(gap))} ${unit} de ${gap>0?'plus':'moins'}</b> qu'hier à la même heure.`}</p>
-    ${hb([{n:'Aujourd\'hui',v:a,txt:`${fmt(a)} ${unit}`},{n:`Hier à ${hour(h)}`,v:b,txt:`${fmt(b)} ${unit}`,muted:true,soft:true}],'--nw-home')}`);
+   return ['Aujourd\'hui','depuis minuit',html`<div class="big"><b>${fmt(a)} ${unit}</b><span>${euros?'dépensés':'consommés'} depuis minuit</span></div>
+    ${compare?html`<p class="say">${small?html`Comme hier à la même heure.`:html`<b>${fmt(Math.abs(gap))} ${unit} de ${gap>0?'plus':'moins'}</b> qu'hier à la même heure.`}</p>
+    ${hb([{n:'Aujourd\'hui',v:a,txt:`${fmt(a)} ${unit}`},{n:`Hier à ${hour(h)}`,v:b,txt:`${fmt(b)} ${unit}`,muted:true,soft:true}],'--nw-home')}`:nothing}`];
   }
   const y=v.dernier_jour;
-  if(!y)return nothing;
+  if(!y)return undefined;
   // The statistics come the day after (HA Linky): yesterday, whole, is the latest day known.
-  return this._section('today',cap(dayName(y.jour)),'toute la journée',html`<div class="big"><b>${y.euros!=null?`${eur(y.euros)} €`:`${kwh(y.kwh_achetes)} kWh`}</b><span>${y.euros!=null?'pour toute la journée':'achetés au réseau'}</span></div>
-   ${y.euros!=null?html`<p class="say"><b>${kwh(y.kwh_achetes)} kWh</b> achetés au réseau${y.soleil_couvre!=null?html` ; le soleil a couvert <b>${y.soleil_couvre} %</b> de la maison`:''}.</p>`:nothing}`);
+  const euros=this._config.chiffre!=='kwh'&&y.euros!=null;
+  return [cap(dayName(y.jour)),'toute la journée',html`<div class="big"><b>${euros?`${eur(y.euros!)} €`:`${kwh(y.kwh_achetes)} kWh`}</b><span>${euros?'pour toute la journée':'achetés au réseau'}</span></div>
+   ${euros?html`<p class="say"><b>${kwh(y.kwh_achetes)} kWh</b> achetés au réseau${y.soleil_couvre!=null?html` ; le soleil a couvert <b>${y.soleil_couvre} %</b> de la maison`:''}.</p>`:nothing}`];
  }
  private _monthSection(v:View){
+  const d=this._month(v,true,this._config.comparer!==false);
+  return d?this._section('month','Ce mois-ci',d[0],d[1]):nothing;
+ }
+ /** « Ce mois-ci »: its period and its body, with or without the end of the month and last year's same month. */
+ private _month(v:View,end:boolean,last:boolean):[string,TemplateResult]|undefined{
   const m=v.mois;
-  if(!m)return nothing;
-  const now=new Date(),value=m.euros??m.euros_energie,last=v.mois_an_dernier,p=v.projection;
-  const lastSay=last?.euros!=null?` L'an dernier, ${MONTHS[now.getMonth()]} avait coûté ${eur(last.euros)} €.`:'';
-  return this._section('month','Ce mois-ci',`depuis le 1er ${MONTHS[now.getMonth()]}`,html`<div class="big"><b>${value!=null?`${bill(value)} €`:`${kwh(m.kwh_achetes)} kWh`}</b><span>${value==null?'achetés au réseau':m.euros!=null?'abonnement compris':'sans l\'abonnement'}</span></div>
-   ${p!=null?html`<p class="say">Au même rythme, <b>environ ${eur(p)} €</b> à la fin du mois.${lastSay}</p>
+  if(!m)return undefined;
+  const now=new Date(),value=m.euros??m.euros_energie,ly=v.mois_an_dernier,p=end?v.projection:null;
+  const lastSay=last&&ly?.euros!=null?` L'an dernier, ${MONTHS[now.getMonth()]} avait coûté ${eur(ly.euros)} €.`:'';
+  return [`depuis le 1er ${MONTHS[now.getMonth()]}`,html`<div class="big"><b>${value!=null?`${bill(value)} €`:`${kwh(m.kwh_achetes)} kWh`}</b><span>${value==null?'achetés au réseau':m.euros!=null?'abonnement compris':'sans l\'abonnement'}</span></div>
+   ${p!=null?html`<p class="say">Au même rythme, <b>environ ${eur(p)} €</b> à la fin du mois.${lastSay}</p>
     <div><div class="track" style="--c:var(--nw-ok)"><i style="width:${Math.min(100,(value??0)/p*100)}%"></i></div>
-     <div class="track-l"><span>déjà <b>${eur(value)} €</b></span><span>fin du mois <b>${eur(p)} €</b></span></div></div>`
-    :lastSay?html`<p class="say">${lastSay.trim()}</p>`:nothing}`);
+     <div class="track-l"><span>déjà <b>${eur(value)} €</b></span><span>fin du mois <b>${eur(p)} €</b></span></div></div>`
+    :lastSay?html`<p class="say">${lastSay.trim()}</p>`:nothing}`];
+ }
+
+ /* ── The parts of the complete card alone (maquette « Éditeur des cartes Énergie », 27 Dec. 2026) ── */
+ /** A part alone: its title and its period on top, as in the complete card, never folded. */
+ private _plain(title:string,sum:string,body:unknown,cls=''){
+  return html`<ha-card class=${`part ${cls}`}><div class="sec solo"><div class="nw-fold-head"><span class="nw-title">${this._config.name??title}</span><span class="nw-sum">${sum}</span></div>${body}</div></ha-card>`;
+ }
+ private _empty(title:string,msg:string,why:string){
+  return html`<ha-card>${this._ans({ic:'home',c:'--nw-home',subject:this._config.name??title,period:'',msg,why,over:false})}</ha-card>`;
+ }
+ private _nowCard(v:View){
+  const d=v.direct;
+  if(!d)return this._empty('En ce moment','Pas encore de mesure en direct','Hestia lit la puissance de la maison dans la page Énergie.');
+  if(!this._live(v))return this._plain('En ce moment',this._when(d),d.prix!=null?html`<div class="lines"><div class="line"><span class="ico" style="--c:var(--nw-grid)">${icon('clock')}</span>
+   <span>Le kWh coûte <b>${price(d.prix)} €</b>${this._when(d)?` ${this._when(d)}`:''}${d.prochain_changement?` jusqu'à ${clock(new Date(d.prochain_changement.a))}`:''}.</span></div></div>`
+   :html`<p class="say">Sans puissance en direct, Hestia ne voit pas ce que tire la maison en ce moment.</p>`);
+  return this._plain('En ce moment',`${kw(d.maison_w)} kW pour toute la maison`,this._nowBody(v));
+ }
+ private _todayCard(v:View){
+  const d=this._today(v,this._show('comparer'));
+  if(!d)return this._empty('Aujourd’hui','Les premiers jours arrivent','Enedis envoie chaque journée le lendemain.');
+  const tiles=this._show('tuiles')?this._todayTiles(v):nothing;
+  const today=v.heures?.aujourdhui??[],ranges=offpeak(v.heures_creuses),band=(i:number)=>ranges.some(([a,b])=>i*60+30>=a&&i*60+30<b);
+  const hours=this._show('heures')&&today.some(h=>h.achat!=null)?html`<div style=${this._order('heures')}>${cols(today.map(h=>h.achat),'--nw-home',{pin:x=>`${kwh(x)} kWh`,bands:ranges.length?band:undefined})}${H_TICKS}</div>`:nothing;
+  return this._plain(d[0],d[1],html`${d[2]}${tiles}${hours}`);
+ }
+ private _monthCard(v:View){
+  const d=this._month(v,this._show('fin'),this._show('an_dernier'));
+  if(!d)return this._empty('Ce mois-ci','Le mois commence','Hestia compte le mois dès ses premières heures mesurées.');
+  return this._plain('Ce mois-ci',d[0],d[1]);
+ }
+ /** The 24-hour clock alone, with its sentence, its figures and today's tiles. */
+ private _clockCard(v:View){
+  const now=new Date(),when=this._config.date===false?'':clock(now);
+  const dial=this._clock(v);
+  return html`<ha-card><div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}</div>
+   ${dial??html`<p class="say">L’horloge se dessine dès la première heure mesurée.</p>`}</ha-card>`;
+ }
+ /** One line (card: mini): the home's circle, the moment in words, the values chosen, in their order. */
+ private _mini(v:View){
+  const d=v.direct,live=this._live(v),b=d?.bandeau,c=b?TONE[b.couleur]??'--nw-home':'--nw-home';
+  const vals=this._config.valeurs?.length?this._config.valeurs:MINI_DEFAULT;
+  const say:Record<string,string|null>={
+   puissance:live?`${kw(d!.maison_w)} kW`:null,
+   prix:d?.prix!=null?(live?`${eur((d.achat_w??0)/1000*d.prix)} €/h`:`${price(d.prix)} €/kWh`):null,
+   soleil:v.equipement.soleil&&d?.soleil_w!=null?`${kw(d.soleil_w)} kW de soleil`:null,
+   jour:v.jusqu_ici?.euros!=null?`${eur(v.jusqu_ici.euros)} € aujourd’hui`:null,
+   periode:this._when(d)?cap(this._when(d).replace(/^en /,'')):null};
+  const shown=vals.filter(k=>MINI_VALUES.some(([id])=>id===k)).map(k=>say[k]).filter((x):x is string=>!!x);
+  const words=this._config.mots===false?'':[this._name(),b?.pastille].filter(Boolean).join(' · ');
+  return html`<ha-card class="mini"><span class="ico" style="--c:var(${c})">${icon('home')}</span>
+   ${words?html`<span class="mw">${words}</span>`:nothing}
+   <span class="mv">${shown.length?shown.map((x,i)=>html`<b class=${i?'':'first'}>${x}</b>`):html`<b>—</b>`}</span></ha-card>`;
  }
 
  /* « En détail »: each one says its subject AND its period, one value, one sentence; touched, it opens its card. */
- private _go(key:Rubric,ic:string,c:string,label:string,val:string,unit:string,say:string){
+ private _goKeys:Rubric[]=[];
+ private _go(key:Rubric,ic:string,c:string,label:string,val:string,unit:string,say:string,dim=false){
+  this._goKeys.push(key);
   // The subject in plain words, its period in grey under it: never a label cut over three lines (maquette des cartes 4).
   const [subject,period]=label.split(' · ');
-  return html`<button class="go" style="--c:var(${c})" @click=${()=>{this._open=key;}}><span class="g-h"><span class="ico">${icon(ic)}</span><span class="g-t">${subject}<small>${period}</small></span><span class="ar">›</span></span>
+  return html`<button class="go${dim?' dim':''}" style="--c:var(${c})" @click=${()=>{this._open=key;}}><span class="g-h"><span class="ico">${icon(ic)}</span><span class="g-t">${subject}<small>${period}</small></span><span class="ar">›</span></span>
    <span class="g-v">${val}<small>${unit}</small></span><span class="g-s">${say}</span></button>`;
  }
  private _goes(v:View){
-  const out:TemplateResult[]=[];
+  const out:TemplateResult[]=[];this._goKeys=[];
   const j=v.jour;
   if(v.equipement.soleil&&j?.soleil_kwh!=null)out.push(this._go('soleil','sun','--nw-sun','Soleil · aujourd\'hui',kwh(j.soleil_kwh),'kWh produits',
    j.soleil_garde!=null?`La maison en a gardé ${j.soleil_garde} %.`:j.soleil_kwh>0?'Une partie de la production n\'a pas été mesurée.':'Rien encore aujourd\'hui.'));
@@ -597,7 +745,13 @@ class HestiaEnergyCard extends LitElement {
    atNight(offpeak(v.heures_creuses))?'% la nuit':'% en heures creuses','de vos achats en heures creuses.'));
   else if(c)out.push(this._go('contrat','doc','--nw-benefit','Contrat · ce mois-ci',c.option==='tempo'?'Tempo':c.option==='hphc'?'HP / HC':'Base',c.kva?` · ${c.kva} kVA`:'',
    c.option==='base'&&c.prix_base!=null?`${price(c.prix_base)} € le kWh à toute heure.`:'Vos prix et vos heures.'));
-  return out;
+  const lb=v.etiquette;
+  if(lb?.pret&&lb.lettre&&lb.kwh_m2!=null)out.push(this._go('etiquette','home','--nw-home','Étiquette · 12 derniers mois',lb.lettre,` · ${lb.kwh_m2} kWh/m²`,'La maison sur l’échelle du DPE.'));
+  // The rubrics ticked in the editor, in its order (« En détail »); greyed, those with nothing yet, still openable.
+  const got=new Map(this._goKeys.map((k,i)=>[k,out[i]]));
+  const want=this._config.rubriques??RUBRIC_DEFAULT;
+  return want.filter(k=>(RUBRICS as readonly string[]).includes(k)).map(k=>got.get(k as Rubric)??(this._config.grises?this._go(k as Rubric,RUBRIC_LOOK[k][0],RUBRIC_LOOK[k][1],`${RUBRIC_LOOK[k][2]} · pas encore`,'—','','Rien à montrer pour l’instant.',true):undefined))
+   .filter((x):x is TemplateResult=>!!x);
  }
  /* ── « Votre contrat, bien utilisé » (maquette A, chosen by Frank on 19 Nov. 2026): the year's share of off-peak purchases
     against the share from which they pay, and whether the option and the power are the right ones. The devices that can
@@ -614,7 +768,7 @@ class HestiaEnergyCard extends LitElement {
     <div class="track-l"><span>sur 12 mois</span>${u.seuil_hc!=null?html`<span>rentable dès <b>${pc(u.seuil_hc)} %</b></span>`:nothing}</div>
     ${month!=null&&Math.abs(month-u.part_hc)>=.05?html`<p class="u-n">Ce mois-ci : ${pc(month)} %.${month<u.part_hc&&heater?' En hiver, le chauffe-eau chauffe sans soleil, en heures pleines.':''}</p>`:nothing}</div>`;
   const pw=u.puissance,lo=pw?.plus_bas;
-  const kva=pw&&lo?html`<p class="u-n u-kva">${lo.jours_au_dessus===0&&lo.euros_an!=null&&lo.euros_an>=5
+  const kva=pw&&lo&&picked(this._config.usage,USAGE_PARTS).includes('puissance')?html`<p class="u-n u-kva">${lo.jours_au_dessus===0&&lo.euros_an!=null&&lo.euros_an>=5
     ?html`Puissance : <b>${lo.kva} kVA suffiraient</b>, ${num(lo.euros_an,0)} € de moins par an d'abonnement. Votre plus forte pointe : ${kw(pw.pointe_w)} kW.`
     :html`Puissance : <b>gardez ${pw.kva} kVA</b>. La maison a dépassé ${lo.kva} kW ${lo.jours_au_dessus} jour${lo.jours_au_dessus>1?'s':''} en 12 mois.`}</p>`:nothing;
   const more=u.base_de_plus,saves=heater!=null&&more!=null&&more<0&&heater.euros_an>-more;
@@ -627,7 +781,8 @@ class HestiaEnergyCard extends LitElement {
   // The price of a kWh now (1.1.0: from the clock's tiles, Frank on 4 Dec. 2026), and until when.
   const d=v.direct,now_=d?.prix!=null&&!(v.contrat?.a_confirmer??[]).includes('option')
    ?html`<p class="u-n u-now">Le kWh maintenant : <b>${price(d.prix)} €</b>${this._when(d)?`, ${this._when(d)}`:''}${d.prochain_changement?` jusqu'à ${clock(new Date(d.prochain_changement.a))}`:''}.</p>`:nothing;
-  return html`<div class="usage">${now_}<div class="u-top">${gauge}${side}</div></div>`;
+  const u_=picked(this._config.usage,USAGE_PARTS);
+  return html`<div class="usage">${u_.includes('prix')?now_:nothing}<div class="u-top">${u_.includes('jauge')?gauge:nothing}${u_.includes('option')?side:u_.includes('puissance')&&pw&&lo?html`<div class="u-verdict"><p class="u-k">Votre contrat</p>${kva}</div>`:nothing}</div></div>`;
  }
  /** « Quand tournent vos machines » (maquette C): each device that can wait, its year in the sun, at night and in paid
      peak hours; then each month's days with sun to spare for a machine. */
@@ -641,15 +796,17 @@ class HestiaEnergyCard extends LitElement {
    <div class="nw-legend">${sun?html`<span><i style="--c:var(--nw-sun)"></i>au soleil</span>`:nothing}<span><i style="--c:var(--nw-cold)"></i>${night?'la nuit':'en heures creuses'}</span><span><i style="--c:var(--nw-home)"></i>en heures pleines</span></div>`;
   const months=u.soleil_mois.filter(m=>m.sur>=20),letters='JFMAMJJASOND';
   const sunny=sun&&months.length>=6?this._enc('Du soleil en trop, mois par mois',`Les jours où le soleil en trop suffit pour une machine. Les autres jours, Hestia dit d'attendre ${night?'la nuit':'les heures creuses'}, d'après la prévision du jour.`,
-   html`<div class="smonths">${months.map(m=>html`<span class="sm" title="${m.jours} jours sur ${m.sur}"><i style="height:${Math.max(4,m.jours/m.sur*100)}%"></i><small>${letters[Number(m.mois.slice(5))-1]}</small></span>`)}</div>`,{wide:true}):nothing;
-  return html`${this._enc('Quand tournent vos machines',say,bars,{wide:true,aside:'12 derniers mois'})}${sunny}`;
+   html`<div class="smonths">${months.map(m=>html`<span class="sm" title="${m.jours} jours sur ${m.sur}"><i style="height:${Math.max(4,m.jours/m.sur*100)}%"></i><small>${letters[Number(m.mois.slice(5))-1]}</small></span>`)}</div>`,{id:'soleil_mois',wide:true}):nothing;
+  return html`${this._enc('Quand tournent vos machines',say,bars,{id:'machines',wide:true,aside:'12 derniers mois'})}${sunny}`;
  }
 
  /* ── « Pour économiser », noté (Frank, 29 Nov. 2026): yesterday, the week or the month, its mark, each device ── */
- private _coachOf(v:View):Coach|null{const e=v.economies;if(!e)return null;const want=this._span??'jour';return e[want]??e.jour??e.semaine??e.mois??null;}
+ private _coachOf(v:View):Coach|null{const e=v.economies;if(!e)return null;const want=this._span??this._config.periode??'jour';return e[want]??e.jour??e.semaine??e.mois??null;}
  private _coachSum(v:View){const c=this._coachOf(v)!;return c.lettre?`noté ${c.lettre}, ${c.titre.toLowerCase()}`:c.titre.toLowerCase();}
  private _coach(v:View){
   const c=this._coachOf(v)!,e=v.economies!,span=c.periode;
+  // Its parts (card: conseils), or in the complete card its note and « Pour passer en A » (« Pour économiser »).
+  const has=(id:string)=>this._parts?this._parts.includes(id):id==='note'?this._config.note!==false:id==='pour_a'?this._config.pour_a!==false:true;
   const fr=(t:string)=>t.replace(/ ([:;!?%€])/g,'\u00a0$1').replace(/(\d) (?=(W|kWh|h|€)(\s|$|[ .,:]))/g,'$1\u00a0');
   const tabs=html`<div class="co-tabs" role="tablist">${SPANS.filter(([k])=>e[k]).map(([k,w])=>html`<button role="tab" aria-selected=${String(k===span)} class=${k===span?'on':''} @click=${()=>{this._span=k;}}>${w}</button>`)}</div>`;
   const up=c.ecart==null||c.ecart===0?(c.ecart===0?html`<span class="co-trend">Même note ${BEFORE[span]}.</span>`:nothing)
@@ -663,9 +820,9 @@ class HestiaEnergyCard extends LitElement {
    <span class="co-bt${r.gain?'':' calm'}">${fr(r.mieux)}</span><span class="co-g">${r.gain?html`<b>${eur(r.gain)} €</b>`:html`<small>—</small>`}</span></div>`)}</div>`:nothing;
   const toA=c.pour_a?html`<div class="co-toa"><b>Pour passer en A</b><span>${fr(c.pour_a)}</span></div>`:nothing;
   const more=(v.pistes??[]).filter(p=>!p.maintenant&&!p.zones);
-  return html`<div class="coach">${tabs}${head}${tiles}${rows}${toA}
-   <p class="co-foot">La note suit l'échelle de Hestia Confort : A à partir de 85, puis B, C, D, E. Elle ne juge que ce que vous pouvez changer.${v.cout_chauffage?' Le chauffage est jugé par Hestia Chauffage.':''}</p>
-   ${more.length?html`<div class="pistes">${more.map(p=>this._piste(p))}</div>`:nothing}</div>`;
+  return html`<div class="coach">${tabs}${has('note')?head:nothing}${has('tuiles')?tiles:nothing}${has('appareils')?rows:nothing}${has('pour_a')?toA:nothing}
+   ${has('note')?html`<p class="co-foot">La note suit l'échelle de Hestia Confort : A à partir de 85, puis B, C, D, E. Elle ne juge que ce que vous pouvez changer.${v.cout_chauffage?' Le chauffage est jugé par Hestia Chauffage.':''}</p>`:nothing}
+   ${more.length&&has('autres')?html`<div class="pistes">${more.map(p=>this._piste(p))}</div>`:nothing}</div>`;
  }
 
  /* ── Advice « à froid »: one line each, the gesture and what it brings; a touch opens its detail card ── */
@@ -733,8 +890,7 @@ class HestiaEnergyCard extends LitElement {
   const hero=year>0?{val:num(year,0),unit:'€',cap:'par an à gagner, au plus'}:all.length?{val:String(all.length),cap:`conseil${all.length>1?'s':''} pour vous`}:{msg:'Rien à changer pour l’instant'};
   const why=all.length?`${all.length>1?`${all.length} conseils tirés`:'Un conseil tiré'} de vos 12 derniers mois, du plus rentable au moins rentable.`:'Hestia regarde chaque jour vos habitudes et votre contrat ; un conseil apparaîtra ici dès qu’il vaut la peine.';
   return html`<ha-card>${this._ans({ic:'home',c:'--nw-home',subject:'Pour économiser',period:'à froid, en euros',...hero,why,over:false})}
-   <div class="pistes">${all.map(p=>this._piste(p))}${this._ups(v)}</div></ha-card>
-   ${this._sheet(v)}`;
+   ${this._show('autres')?html`<div class="pistes">${all.map(p=>this._piste(p))}${this._ups(v)}</div>`:nothing}</ha-card>`;
  }
 
  /* ── 3 · The detail cards: the answer header, then the panels ── */
@@ -747,8 +903,9 @@ class HestiaEnergyCard extends LitElement {
    <div class="ans">${o.val!=null?html`<p class="hero"><b>${o.val}${o.unit?html`<small>${o.unit}</small>`:nothing}</b>${o.cap?html`<span>${o.cap}</span>`:nothing}</p>`
     :o.msg?html`<p class="ans-m">${o.msg}</p>`:nothing}${o.why?html`<p class="ans-w">${o.why}</p>`:nothing}</div>`;
  }
- private _enc(title:string,say:unknown,body?:unknown,o:{wide?:boolean;aside?:unknown;foot?:unknown}={}){
-  return html`<div class="nw-panel${o.wide?' wide':''}"><div class="nw-panel-head"><h3><span>${title}</span></h3>${o.aside?html`<span class="aside">${o.aside}</span>`:nothing}</div>
+ private _enc(title:string,say:unknown,body?:unknown,o:{wide?:boolean;aside?:unknown;foot?:unknown;id?:string}={}){
+  if(!this._show(o.id))return nothing;
+  return html`<div class="nw-panel${o.wide?' wide':''}" style=${this._order(o.id)}><div class="nw-panel-head"><h3><span>${title}</span></h3>${o.aside?html`<span class="aside">${o.aside}</span>`:nothing}</div>
    ${say?html`<p class="say">${say}</p>`:nothing}${body??nothing}${o.foot?html`<div class="foot">${o.foot}</div>`:nothing}</div>`;
  }
  /** « aujourd'hui, jusqu'à 17 h »: the statistics' last whole hour today. */
@@ -783,12 +940,12 @@ class HestiaEnergyCard extends LitElement {
     why:j.soleil_garde!=null?html`La maison en a gardé <b>${j.soleil_garde} %</b>.${sold>=0.05?html` Le reste, ${kwh(sold)} kWh, est parti au réseau${j.revendu_euros!=null&&this._paid(v)?html` pour <b>${eur(j.revendu_euros)} €</b>`:''}.`:''}`:nothing})}
    <div class="encs">
     ${this._enc('Heure par heure',top?html`Le soleil a donné le plus entre <b>${hour(top.h)} et ${hour(top.h+1)} : ${kwh(top.kwh)} kWh</b>. C'est à ces heures-là qu'une machine tourne au soleil.`:nothing,
-     html`${cols(hours,'--nw-sun',{pin:x=>`${kwh(x)} kWh`})}${H_TICKS}`,{wide:true})}
+     html`${cols(hours,'--nw-sun',{pin:x=>`${kwh(x)} kWh`})}${H_TICKS}`,{id:'heures',wide:true})}
     ${this._enc('Où est parti le soleil',s?.prix_evite!=null&&this._paid(v)?html`Le garder vaut mieux que le vendre : il évite <b>${price(s.prix_evite)} €</b> le kWh, la revente n'en paie que <b>${price(v.contrat.revente)} €</b>.`
      :html`La maison en a gardé <b>${kwh(kept)} kWh</b>.`,
      html`<div><div class="split"><i style="width:${kept/j.soleil_kwh*100}%;--c:var(--nw-benefit)"></i><i style="width:${sold/j.soleil_kwh*100}%;--c:var(--nw-sun)"></i></div>
-      <div class="split-l"><span>gardé <b>${kwh(kept)} kWh</b></span><span>${this._paid(v)?'vendu':'injecté'} <b>${kwh(sold)} kWh${j.revendu_euros!=null&&this._paid(v)?` · ${eur(j.revendu_euros)} €`:''}</b></span></div></div>`)}
-    ${groups.length?this._enc('Chaque groupe de panneaux',health,hb(top5(groups.map(g=>({n:g.nom,v:g.kwh,txt:`${kwh(g.kwh)} kWh`})),x=>`${kwh(x)} kWh`),'--nw-sun')):nothing}
+      <div class="split-l"><span>gardé <b>${kwh(kept)} kWh</b></span><span>${this._paid(v)?'vendu':'injecté'} <b>${kwh(sold)} kWh${j.revendu_euros!=null&&this._paid(v)?` · ${eur(j.revendu_euros)} €`:''}</b></span></div></div>`,{id:'destination'})}
+    ${groups.length?this._enc('Chaque groupe de panneaux',health,hb(top5(groups.map(g=>({n:g.nom,v:g.kwh,txt:`${kwh(g.kwh)} kWh`})),x=>`${kwh(x)} kWh`),'--nw-sun'),{id:'groupes'}):nothing}
    </div>`;
  }
 
@@ -810,9 +967,9 @@ class HestiaEnergyCard extends LitElement {
    return p.length?html`${p[0]}${p[1]?html`, ${p[1]}`:nothing}.`:nothing;};
   const rows:Bar[]=[...(m.electrique_eur!=null&&m.electrique_kwh?[{n:'Radiateurs',v:m.electrique_eur,txt:`${eur(m.electrique_eur)} €`,sub:`${kwh(m.electrique_kwh)} kWh`}]:[]),
    ...(m.granules_eur!=null&&m.granules_kg?[{n:'Poêle',v:m.granules_eur,txt:`${eur(m.granules_eur)} €`,sub:`${num(m.granules_kg,0)} kg`}]:[])];
-  const days=this._enc('Aujourd\'hui et hier',html`Aujourd'hui <b>${t.chauffage_eur!=null?`${eur(t.chauffage_eur)} €`:'—'}</b> : ${say(t,false)}${y?html` Hier <b>${y.chauffage_eur!=null?`${eur(y.chauffage_eur)} €`:'—'}</b> : ${say(y,false)}`:nothing}`,nothing);
-  const who=rows.length>1?this._enc('Qui chauffe',html`Ce mois-ci, ${say(m,false)}`,hb(rows,'--nw-heat')):nothing;
-  const won=m.gagne_eur!=null&&m.gagne_eur>0?this._enc('Le poêle fait gagner',html`Ce mois-ci, <b>${eur(m.gagne_eur)} €</b> de moins qu'avec la même chaleur à l'électricité.`,nothing):nothing;
+  const days=this._enc('Aujourd\'hui et hier',html`Aujourd'hui <b>${t.chauffage_eur!=null?`${eur(t.chauffage_eur)} €`:'—'}</b> : ${say(t,false)}${y?html` Hier <b>${y.chauffage_eur!=null?`${eur(y.chauffage_eur)} €`:'—'}</b> : ${say(y,false)}`:nothing}`,nothing,{id:'jours'});
+  const who=rows.length>1?this._enc('Qui chauffe',html`Ce mois-ci, ${say(m,false)}`,hb(rows,'--nw-heat'),{id:'qui'}):nothing;
+  const won=m.gagne_eur!=null&&m.gagne_eur>0?this._enc('Le poêle fait gagner',html`Ce mois-ci, <b>${eur(m.gagne_eur)} €</b> de moins qu'avec la même chaleur à l'électricité.`,nothing,{id:'poele'}):nothing;
   const known=m.chauffage_eur!=null;
   return html`${this._ans({ic:'flame',c:'--nw-heat',subject:'Chauffage',period:'ce mois-ci',over,val:known?eur(m.chauffage_eur!):'—',unit:known?'€':'',cap:'pour se chauffer',
     why:html`Compté par <b>Hestia Chauffage</b>, au prix de chaque heure${m.jours<new Date().getDate()?` (${m.jours} jours connus)`:''}.${known?'':' Une partie n\'a pas encore de prix connu.'}`})}
@@ -827,9 +984,9 @@ class HestiaEnergyCard extends LitElement {
   const color=SCALE.find(x=>x[0]===e.lettre)?.[2]??'#888';
   return html`${this._ans({...head,val:String(e.kwh_m2),unit:'kWh/m²',cap:'par an, sur l’échelle du DPE',
     why:html`En <b>${e.lettre}</b>${e.suivante?html`, à <b>${e.suivante.ecart} kWh/m²</b> du ${e.suivante.lettre}`:nothing}.${e.epoque?` ${e.epoque.texte}`:''}${e.dpe?` Votre DPE officiel : ${e.dpe}.`:''}`})}
-   <div class="lbl-row"><span class="lbl-arrow" style=${`background:${color}`}>${e.lettre}</span>
-    <div class="lbl-scale" aria-hidden="true">${SCALE.map(([l,,c])=>html`<i class=${l===e.lettre?'on':''} style=${`background:${c}`}></i>`)}</div></div>
-   ${e.maison&&e.maison.kwh_m2!==e.kwh_m2?html`<p class="lbl-foot">Toute la maison, cuisine, linge et écrans compris : ${e.maison.kwh_m2} kWh/m² (${e.maison.lettre}). Votre consommation réelle, pas un DPE.</p>`
+   ${this._show('echelle')?html`<div class="lbl-row"><span class="lbl-arrow" style=${`background:${color}`}>${e.lettre}</span>
+    <div class="lbl-scale" aria-hidden="true">${SCALE.map(([l,,c])=>html`<i class=${l===e.lettre?'on':''} style=${`background:${c}`}></i>`)}</div></div>`:nothing}
+   ${!this._show('maison')?nothing:e.maison&&e.maison.kwh_m2!==e.kwh_m2?html`<p class="lbl-foot">Toute la maison, cuisine, linge et écrans compris : ${e.maison.kwh_m2} kWh/m² (${e.maison.lettre}). Votre consommation réelle, pas un DPE.</p>`
     :html`<p class="lbl-foot">Votre consommation réelle, posée sur l’échelle du DPE : ce n’est pas un DPE.</p>`}`;
  }
  private _night(v:View,over:boolean){
@@ -840,11 +997,11 @@ class HestiaEnergyCard extends LitElement {
   if(n?.sans_prise_w)rows.push({n:'Sans prise mesurée',v:n.sans_prise_w,txt:`${n.sans_prise_w} W`,sub:n.sans_prise_euros_par_an!=null?`${year(n.sans_prise_euros_par_an)} € par an`:undefined,dash:true});
   rows.sort((a,b)=>b.v-a.v);
   const what=n&&rows.length?this._enc('Ce qui tourne la nuit',n.sans_prise_w?html`Les prises mesurées expliquent <b>${n.mesure_w} W</b>. Les <b>${n.sans_prise_w} W</b> qui restent viennent d'appareils sans prise mesurée : c'est là qu'il faut chercher.`
-    :html`Les prises mesurées expliquent toute la veille : <b>${n.mesure_w} W</b>.`,hb(top5(rows,x=>`${Math.round(x)} W`),'--nw-watch'),{wide:true,aside:'au plus calme de la nuit'}):nothing;
+    :html`Les prises mesurées expliquent toute la veille : <b>${n.mesure_w} W</b>.`,hb(top5(rows,x=>`${Math.round(x)} W`),'--nw-watch'),{id:'nuit',wide:true,aside:'au plus calme de la nuit'}):nothing;
   const since=e?dayMonth(e.debut):'';
   const drift=hist.length>1?this._enc('Nuit après nuit',e&&Math.abs(e.ecart_w)>=10?html`Elle est passée de <b>${e.debut_w} W à ${w.w} W</b> depuis le ${since}${e.ecart_euros_par_an!=null?html` : <b>environ ${year(Math.abs(e.ecart_euros_par_an))} € par an</b> de ${e.ecart_w<0?'moins':'plus'}`:''}.`
     :html`Elle reste autour de <b>${w.w} W</b> depuis le ${since}.`,
-   html`${cols(hist.map(x=>x.w),'--nw-watch',{pin:x=>`${x} W`,max:Math.max(...hist.map(x=>x.w))*1.09})}<div class="ticks"><span>${dayOf(hist[0].jour)} ${SHORT[noon(hist[0].jour).getMonth()]}</span><span>cette nuit</span></div>`,{wide:true}):nothing;
+   html`${cols(hist.map(x=>x.w),'--nw-watch',{pin:x=>`${x} W`,max:Math.max(...hist.map(x=>x.w))*1.09})}<div class="ticks"><span>${dayOf(hist[0].jour)} ${SHORT[noon(hist[0].jour).getMonth()]}</span><span>cette nuit</span></div>`,{id:'nuits',wide:true}):nothing;
   return html`${this._ans({...head,period:`les ${hist.length>1?hist.length:w.nuits} dernières nuits`,val:String(w.w),unit:'W',cap:'quand tout dort',
     why:w.euros_par_an!=null?html`La maison les tire jour et nuit, même sans rien allumer : <b>environ ${year(w.euros_par_an)} € par an</b>.`:'Ce fond tourne jour et nuit, même sans rien allumer.'})}
    <div class="encs">${what}${drift}</div>`;
@@ -882,15 +1039,15 @@ class HestiaEnergyCard extends LitElement {
   const byMonth=months.length?this._enc('Mois par mois',`${cut}Ce que le soleil y a mis, et ce que vos achats en ont repris.`,
    html`${cols(months.map(m=>m.entre_kwh),'--nw-sun',{pin:x=>`${num(x,0)} kWh`,max:mtop})}${cols(months.map(m=>m.repris_kwh),'--nw-cold',{pin:x=>`${num(x,0)} kWh`,max:mtop})}
     <div class="ticks days">${ticks.map(x=>html`<span>${x}</span>`)}</div>
-    <div class="nw-legend"><span><i style="--c:var(--nw-sun)"></i>mis de côté</span><span><i style="--c:var(--nw-cold)"></i>repris</span></div>`,{aside:String(new Date().getFullYear())}):nothing;
+    <div class="nw-legend"><span><i style="--c:var(--nw-sun)"></i>mis de côté</span><span><i style="--c:var(--nw-cold)"></i>repris</span></div>`,{id:'mois',aside:String(new Date().getFullYear())}):nothing;
   const shares=y?.achats_plein_tarif;
   const year=y?this._enc('L’année',top?html`Au plus haut : <b>${num(top.kwh,0)} kWh</b>, le ${dayMonth(top.jour)}.`:nothing,
    html`<div class="gas-bill"><div><span>Charge la plus forte</span><b>${num(y.charge_max_kw,1)} kW</b></div><div><span>Reprise la plus forte</span><b>${num(y.reprise_max_kw,1)} kW</b></div>
     <div><span>Repris depuis le 1er janvier</span><b>${num(y.repris_kwh,0)} kWh</b></div></div>
     ${shares?html`<p class="say">Achats payés au prix plein :</p>${hb([{n:'sans la batterie',v:shares.sans,txt:`${shares.sans} %`},{n:'avec',v:shares.avec,txt:`${shares.avec} %`}],'--nw-cold')}`:nothing}`,
-   {aside:'depuis le 1er janvier'}):nothing;
+   {id:'annee',aside:'depuis le 1er janvier'}):nothing;
   return html`${this._ans({...head,period:'en ce moment',val:num(lvl,0),unit:'kWh de côté',cap:title||nothing,why:from})}
-   ${tank}${tiles}<div class="encs">${byMonth}${year}</div>`;
+   ${this._show('reservoir')?tank:nothing}${this._show('aujourdhui')?tiles:nothing}<div class="encs">${byMonth}${year}</div>`;
  }
  private _gas(v:View,over:boolean){
   const g=v.gaz,now=new Date(),head={ic:'flame',c:'--nw-act',subject:'Gaz',over};
@@ -906,8 +1063,8 @@ class HestiaEnergyCard extends LitElement {
     val:num(m.q,digits),unit:g.unite,cap:m.euros!=null?html`soit <b>${bill(m.euros)} €</b>${m.abonnement_euros!=null?' abonnement compris':''}`:nothing,
     why:html`${m.fin_de_mois!=null?html`À ce rythme, <b>environ ${eur(m.fin_de_mois)} €</b> pour ${month}.`:''}${heat}`})}
    ${days.length?html`<div class="encs">${this._enc('Jour par jour',big?html`Le plus gros jour : <b>le ${dayMonth(big.jour)}, ${num(big.q,digits)} ${g.unite}</b>${big.euros!=null?`, soit ${eur(big.euros)} €`:''}.`:nothing,
-    html`${cols(days.map(d=>d.q),'--nw-act',{pin:x=>`${num(x,digits)} ${g.unite}`,part:days.length-1})}<div class="ticks days">${ticks.map(t=>html`<span>${t}</span>`)}</div>`,{wide:true})}
-    ${hasBill?this._enc('La facture du mois',nothing,billRows):nothing}</div>`:nothing}`;
+    html`${cols(days.map(d=>d.q),'--nw-act',{pin:x=>`${num(x,digits)} ${g.unite}`,part:days.length-1})}<div class="ticks days">${ticks.map(t=>html`<span>${t}</span>`)}</div>`,{id:'jours',wide:true})}
+    ${hasBill?this._enc('La facture du mois',nothing,billRows,{id:'facture'}):nothing}</div>`:nothing}`;
  }
 
  private _water(v:View,over:boolean){
@@ -921,7 +1078,7 @@ class HestiaEnergyCard extends LitElement {
     val:num(e.mois_l,0),unit:'litres',cap:e.mois_euros!=null?html`soit <b>${bill(e.mois_euros)} €</b>`:nothing,
     why:html`${e.l_par_jour!=null?html`Environ <b>${num(e.l_par_jour,0)} litres par jour</b>. `:''}${e.prix_m3!=null?html`L'eau coûte ${price(e.prix_m3)} € le m³, soit <b>${price(e.euros_100_l)} € les 100 litres</b>.`:''}`})}
    ${days.length?html`<div class="encs">${this._enc('Jour par jour',big?html`Le plus gros jour : <b>le ${dayMonth(big.jour)}, ${num(big.l,0)} litres</b>${big.euros!=null?`, soit ${eur(big.euros)} €`:''}. Un jour qui sort du lot se voit tout de suite.`:nothing,
-    html`${cols(days.map(d=>d.l),'--nw-water',{pin:x=>`${num(x,0)} L`,part:days.length-1})}<div class="ticks days">${ticks.map(t=>html`<span>${t}</span>`)}</div>`,{wide:true})}</div>`:nothing}`;
+    html`${cols(days.map(d=>d.l),'--nw-water',{pin:x=>`${num(x,0)} L`,part:days.length-1})}<div class="ticks days">${ticks.map(t=>html`<span>${t}</span>`)}</div>`,{id:'jours',wide:true})}</div>`:nothing}`;
  }
 
  private _devices(v:View,over:boolean){
@@ -931,13 +1088,13 @@ class HestiaEnergyCard extends LitElement {
   const rows:Bar[]=a.appareils.map(r=>({n:r.nom,v:r.kwh,txt:`${kwh(r.kwh)} kWh`,sub:r.euros!=null?`${eur(r.euros)} €`:undefined,live:live.has(r.nom)?`${kw(live.get(r.nom)!)} kW`:undefined}));
   // A device that runs now but has nothing counted yet today still shows, with its live power.
   for(const r of running)if(!rows.some(x=>x.n===r.nom))rows.push({n:r.nom,v:0,txt:'0 kWh',live:`${kw(r.w)} kW`});
-  const shown=rows.filter((r,i)=>i<5||r.live),rest=rows.filter(r=>!shown.includes(r)),restKwh=rest.reduce((s,r)=>s+r.v,0);
+  const shown=rows.filter((r,i)=>this._config.appareils==='tous'||i<5||r.live),rest=rows.filter(r=>!shown.includes(r)),restKwh=rest.reduce((s,r)=>s+r.v,0);
   const plural=rest.length>1?'s':'';
   const foot=rest.length||a.sans_prise_kwh?html`${rest.length?html`Et ${rest.length} autre${plural} appareil${plural} mesuré${plural} : <b>${kwh(restKwh)} kWh</b>. `:''}${a.sans_prise_kwh?html`Les ${kwh(a.sans_prise_kwh)} kWh restants viennent d'appareils sans prise mesurée.`:''}`:nothing;
   return html`${this._ans({...head,val:kwh(top.kwh),unit:'kWh',cap:html`<b>${top.nom}</b>, le plus gros`,
     why:html`Les appareils mesurés font <b>${kwh(a.mesure_kwh)} kWh</b> sur les ${kwh(a.maison_kwh)} kWh de la maison.`})}
    <div class="encs">${this._enc('Appareil par appareil',top.euros!=null?html`Ce que chacun a coûté depuis minuit, soleil déduit : ${top.nom} <b>${eur(top.euros)} €</b>.`:'Ce que chacun a consommé depuis minuit.',
-    hb(shown,'--nw-home'),{wide:true,aside:running.length?html`<span class="live">en marche</span>`:nothing,foot})}</div>`;
+    hb(shown,'--nw-home'),{id:'appareils',wide:true,aside:running.length?html`<span class="live">en marche</span>`:nothing,foot})}</div>`;
  }
 
  private _peak(v:View,over:boolean){
@@ -951,7 +1108,7 @@ class HestiaEnergyCard extends LitElement {
     why:html`${kva?html` Le compteur coupe au-delà de <b>${kva} kVA</b> (environ ${kva} kW) : ${far}.`:'L\'heure la plus chargée de la journée.'}`})}
    <div class="encs">${this._enc('Heure par heure',p.part!=null?html`La barre la plus haute reste à <b>${part(p.part)} de la limite</b> : ${high?'deux gros appareils de plus pourraient faire couper le compteur':'rien ne risque de faire couper le compteur'}.`:nothing,
     html`${cols(hours,'--nw-grid',{pin:x=>`${kw(x*1000)} kW`,bands:ranges.length?band:undefined,tall:true,...(kva?{max:kva*1.07,limit:kva,limitLabel:`limite ${kva} kVA`}:{})})}${H_TICKS}
-     <div class="nw-legend"><span><i style="--c:var(--nw-grid)"></i>pris au réseau, en moyenne sur l'heure</span>${ranges.length?html`<span><i style="--c:color-mix(in oklab, var(--nw-cold) 40%, transparent)"></i>heures creuses</span>`:nothing}</div>`,{wide:true})}</div>`;
+     <div class="nw-legend"><span><i style="--c:var(--nw-grid)"></i>pris au réseau, en moyenne sur l'heure</span>${ranges.length?html`<span><i style="--c:color-mix(in oklab, var(--nw-cold) 40%, transparent)"></i>heures creuses</span>`:nothing}</div>`,{id:'heures',wide:true})}</div>`;
  }
 
  /** The forced heating of the water heater, or its stop (the card's « Chauffer maintenant »). */
@@ -968,13 +1125,13 @@ class HestiaEnergyCard extends LitElement {
   const runs=w.plan.slice(0,5);
   const sun=w.soleil_prevu==='prevision'?'la prévision solaire de la page Énergie':w.soleil_prevu==='nuages'?'les nuages prévus par Hestia Météo':w.soleil_prevu==='habitude'?'la production habituelle des panneaux':null;
   void sun;
-  const plan=this._enc('Ce qui s’est passé, ce qui est prévu',html`À gauche les 24 dernières heures, à droite les 24 prochaines. Une chauffe complète par jour, jusqu’à la coupure du thermostat : au soleil s’il y en a assez, sinon au moment le moins cher.`,heaterChart(w),{wide:true,
+  const plan=this._enc('Ce qui s’est passé, ce qui est prévu',html`À gauche les 24 dernières heures, à droite les 24 prochaines. Une chauffe complète par jour, jusqu’à la coupure du thermostat : au soleil s’il y en a assez, sinon au moment le moins cher.`,heaterChart(w),{id:'plan',wide:true,
    foot:w.kwh_prevus!=null?html`Prévu d'ici demain soir : <b>${kwh(w.kwh_prevus)} kWh</b>${w.cout_prevu!=null?html`, soit <b>${eur(w.cout_prevu)} €</b>`:''}.`:nothing});
   // One heating per row, never cut: when and how on the left, the price and the energy on the right.
   const next=runs.length?this._enc('Les prochaines chauffes',nothing,html`<div class="whn">${runs.map(r=>html`<div class="r">
     <i class="dot" style="--c:var(${SOURCE_C[r.source]??'--nw-home'})"></i>
     <div class="w"><b>${span(r.debut,r.fin)}</b><small>${SOURCE_W[r.source]??''}</small></div>
-    <div class="v"><b>${eur(r.euros)} €</b><small>${kwh(r.kwh)} kWh</small></div></div>`)}</div>`):nothing;
+    <div class="v"><b>${eur(r.euros)} €</b><small>${kwh(r.kwh)} kWh</small></div></div>`)}</div>`,{id:'prochaines'}):nothing;
   const days=w.bilan.filter(d=>d.reel_kwh>=0.05||d.hestia_kwh>=0.05||(d.force_kwh??0)>=0.05);
   const real=days.reduce((s,d)=>s+d.reel_eur,0),hestia=days.reduce((s,d)=>s+d.hestia_eur,0),hc=days.reduce((s,d)=>s+d.hc_eur,0),forced=days.reduce((s,d)=>s+(d.force_eur??0),0);
   // Without Hestia (what was paid, or « off-peak only ») against the plan, day by day.
@@ -985,15 +1142,15 @@ class HestiaEnergyCard extends LitElement {
     :html`Avec le plan, <b>${eur(hestia)} €</b>. En heures creuses seules, la même eau aurait coûté <b>${eur(hc)} €</b>${Math.abs(diff)>=0.005?html` : <b>${eur(Math.abs(diff))} € de ${diff>0?'plus':'moins'}</b>`:''}.${forced>=0.005?html` Les marches forcées, comptées à part : <b>${eur(forced)} €</b>.`:''}`,
     html`${duo(days.map(d=>({n:d.jour===today?'aujourd’hui':dayMonth(d.jour),a:w.simulation?d.reel_eur:d.hc_eur,b:d.hestia_eur})))}
      <div class="nw-legend"><span><i style="--c:var(--nw-fg2)"></i>${refW}</span><span><i style="--c:var(--nw-water)"></i>avec le plan de Hestia</span></div>`,
-    {aside:`sur ${n} jour${n>1?'s':''}`,foot:w.simulation?'Le plan est rejoué sur la même eau chaude, minute par minute : rien n’a été commandé.':nothing}):nothing;
+    {id:'cout',aside:`sur ${n} jour${n>1?'s':''}`,foot:w.simulation?'Le plan est rejoué sur la même eau chaude, minute par minute : rien n’a été commandé.':nothing}):nothing;
   const todo:string[]=[];
   if(w.manque.includes('litres'))todo.push('le volume du ballon, pour une réserve juste');
   if(w.manque.includes('prise'))todo.push('la prise qui le commande');
   if(w.manque.includes('besoin'))todo.push('quelques jours encore, pour apprendre combien d’eau chaude la maison tire');
   const settings=this._enc('Réglages',html`Mode <b>${MODE_W[w.mode]??w.mode}</b>${w.simulation?' : Hestia montre ce qu’il ferait, votre automatisation ne fait rien.':'.'}
     ${w.suit===false?html` <b>La prise ne suit pas le plan</b> : vérifiez l’automatisation.`:nothing}${todo.length?html` Il manque ${todo.join(', ')}.`:nothing}`,nothing,
-   {foot:html`<div class="whf">${this._hass?.user?.is_admin===false?nothing:html`<button type="button" class="whb" @click=${()=>void this._force(!!w.force_jusqu_a)}>${w.force_jusqu_a?`Arrêter la marche forcée (jusqu’à ${hmd(new Date(w.force_jusqu_a))})`:'Chauffer maintenant'}</button>`}
-    <a class="to-hub" href="/hestia/energie/chauffe-eau" @click=${toHub}>Régler le chauffe-eau ›</a></div>`});
+   {foot:html`<div class="whf">${this._hass?.user?.is_admin===false||this._config.marche_forcee===false?nothing:html`<button type="button" class="whb" @click=${()=>void this._force(!!w.force_jusqu_a)}>${w.force_jusqu_a?`Arrêter la marche forcée (jusqu’à ${hmd(new Date(w.force_jusqu_a))})`:'Chauffer maintenant'}</button>`}
+    <a class="to-hub" href="/hestia/energie/chauffe-eau" @click=${toHub}>Régler le chauffe-eau ›</a></div>`,id:'reglages'});
   // Simulation: the household's own tank first (followed from what the heater really takes), the plan's after.
   const own=w.simulation&&w.reserve_reelle!=null,shown=own?w.reserve_reelle!:w.reserve,shownKwh=own?w.reserve_reelle_kwh:w.reserve_kwh;
   const est=w.sonde?'':', estimée';
@@ -1007,7 +1164,7 @@ class HestiaEnergyCard extends LitElement {
     <span class="pastille" style="--c:var(${pill[1]})">${pill[0]}</span>${over?html`<button class="d-close" aria-label="Fermer" @click=${()=>{this._open=undefined;}}>×</button>`:nothing}</div>
    <div class="clock" data-level="ok">${heaterClock(w,shown)}
     <div class="ct"><p class="nw-label">En ce moment</p><p class="ctt">${title}</p>${why?html`<p class="ans-w">${why}</p>`:nothing}
-     ${this._heaterTiles(w,shown,shownKwh,fullAgo)}
+     ${this._show('aujourdhui')?this._heaterTiles(w,shown,shownKwh,fullAgo):nothing}
      <div class="nw-legend"><span><i class="ln" style="--c:var(--nw-water)"></i>eau chaude</span><span><i style="--c:var(--nw-sun)"></i>au soleil</span>
       <span><i style="--c:var(--nw-cold)"></i>heures creuses</span><span><i style="--c:var(--nw-home)"></i>heures pleines</span><span><i class="pl"></i>prévu</span></div></div></div>`;
   return html`${top}<div class="encs">${next}${this._heaterCost(w)}${settings}${plan}</div>`;
@@ -1036,7 +1193,7 @@ class HestiaEnergyCard extends LitElement {
  }
  /** « Ce qu'il a coûté » (1.1.0): today hour by hour, the last 7 days, the month day by day; the forced heatings apart. */
  private _heaterCost(w:Heater){
-  const want=this._wspan??'semaine',today=isoDay(new Date());
+  const want=this._wspan??this._config.cout??'semaine',today=isoDay(new Date());
   type Bar={n:string;e:number;f:number};
   let bars:Bar[]=[],total=0,forced=0;
   if(want==='jour'){
@@ -1054,7 +1211,7 @@ class HestiaEnergyCard extends LitElement {
   const seg=html`<span class="seg" role="group" aria-label="Période">${([['jour','Aujourd’hui'],['semaine','Semaine'],['mois','Mois']] as const).map(([k,t])=>html`<button type="button" aria-pressed=${String(k===want)} @click=${()=>{this._wspan=k;}}>${t}</button>`)}</span>`;
   return this._enc('Ce qu’il a coûté',nothing,html`<p class="wcost">${eur(total)} €</p>
    <div class="wbars${bars.length>10?' many':''}" style="grid-template-columns:repeat(${Math.max(1,bars.length)},minmax(0,1fr))">${bars.map(b=>html`<div>${b.f>0?html`<i class="f" style="height:${b.f/top*70}%"></i>`:nothing}<i style="height:${Math.max(2,b.e/top*70)}%"></i><small>${b.n}</small></div>`)}</div>
-   <div class="nw-legend"><span><i style="--c:var(--nw-water)"></i>chauffes de Hestia : ${eur(total-forced)} €</span>${forced>=0.005?html`<span><i style="--c:var(--nw-peak)"></i>marches forcées : ${eur(forced)} €</span>`:nothing}</div>`,{aside:seg});
+   <div class="nw-legend"><span><i style="--c:var(--nw-water)"></i>chauffes de Hestia : ${eur(total-forced)} €</span>${forced>=0.005?html`<span><i style="--c:var(--nw-peak)"></i>marches forcées : ${eur(forced)} €</span>`:nothing}</div>`,{id:'cout',aside:seg});
  }
 
  private _contract(v:View,over:boolean){
@@ -1067,7 +1224,7 @@ class HestiaEnergyCard extends LitElement {
     :c?.option==='base'?[['Le kWh',c.prix_base,'à toute heure']] as [string,number|null|undefined,string][]:[]),
    [`Abonnement${c?.kva?` ${c.kva} kVA`:''}`,c?.abonnement_mois,'par mois'],['Revente du soleil',c?.revente,'le kWh']];
   const prices=this._enc('Vos prix',c?.abonnement_mois!=null?html`L'abonnement, <b>${eur(c.abonnement_mois)} € par mois</b>, se paie même sans rien consommer.`:nothing,
-   html`<div class="hb list">${lines.filter(r=>r[1]!=null).map(([n,x,u])=>html`<span class="n">${n}</span><span class="v">${u==='par mois'?eur(x):price(x)} €<small>${u}</small></span>`)}</div>`);
+   html`<div class="hb list">${lines.filter(r=>r[1]!=null).map(([n,x,u])=>html`<span class="n">${n}</span><span class="v">${u==='par mois'?eur(x):price(x)} €<small>${u}</small></span>`)}</div>`,{id:'prix'});
   if(c?.option!=='hphc'){
    const base=c?.option==='base';
    return html`${this._ans({...head,...(base&&c?.prix_base!=null?{val:price(c.prix_base),unit:'€',cap:`le kWh à toute heure, option Base${supposed.includes('option')?' (supposée)':''}`}:{msg:`Option ${c?.option==='tempo'?'Tempo':'Base'}`}),why:kvaSay})}
@@ -1079,17 +1236,17 @@ class HestiaEnergyCard extends LitElement {
   const u=v.usage;
   const pays=u&&u.seuil_hc!=null?this._enc('Les heures creuses rapportent-elles ?',html`Sur 12 mois, <b>${Math.round(u.part_hc*100)} %</b> de vos achats sont tombés ${night?'la nuit':'en heures creuses'}${share!=null?` (ce mois-ci ${Math.round(share*100)} %)`:''}. Elles rapportent à partir de <b>${Math.round(u.seuil_hc*100)} %</b>${u.base_de_plus!=null?html` : en Base, vous auriez payé <b>${eur(Math.abs(u.base_de_plus))} € de ${u.base_de_plus>=0?'plus':'moins'}</b>`:''}.`,
    html`<div><div class="track" style="--c:var(--nw-cold)"><i style="width:${u.part_hc*100}%"></i><span class="mark" style="left:${Math.min(100,u.seuil_hc*100)}%"></span></div>
-    <div class="track-l"><span>vous <b>${Math.round(u.part_hc*100)} %</b></span><span>rentable dès <b>${Math.round(u.seuil_hc*100)} %</b></span></div></div>`)
+    <div class="track-l"><span>vous <b>${Math.round(u.part_hc*100)} %</b></span><span>rentable dès <b>${Math.round(u.seuil_hc*100)} %</b></span></div></div>`,{id:'rentable'})
    :share!=null&&seuil!=null?this._enc('Les heures creuses rapportent-elles ?',html`Ce mois-ci, <b>${Math.round(share*100)} %</b> de vos achats sont tombés ${night?'la nuit':'en heures creuses'}. Elles rapportent à partir de <b>${Math.round(seuil*100)} %</b>${gain!=null?html` : sans elles (option Base), vous auriez payé <b>${eur(Math.abs(gain))} € de ${gain<0?'moins':'plus'}</b>`:''}.`,
    html`<div><div class="track" style="--c:var(--nw-cold)"><i style="width:${share*100}%"></i><span class="mark" style="left:${Math.min(100,seuil*100)}%"></span></div>
-    <div class="track-l"><span>vous <b>${Math.round(share*100)} %</b></span><span>rentable dès <b>${Math.round(seuil*100)} %</b></span></div></div>`):nothing;
+    <div class="track-l"><span>vous <b>${Math.round(share*100)} %</b></span><span>rentable dès <b>${Math.round(seuil*100)} %</b></span></div></div>`,{id:'rentable'}):nothing;
   const first=v.heures_creuses?.[0];void label;
   return html`${this._ans({...head,...(first?{val:`${nb(first[0])} – ${nb(first[1])}`,cap:v.heures_creuses!.length>1?`heures creuses, et de ${v.heures_creuses!.slice(1).map(([a,b])=>`${nb(a)} à ${nb(b)}`).join(', ')}`:'les heures creuses'}:{msg:'Heures pleines et heures creuses'}),
     why:html`${c.prix_hc!=null&&c.prix_hp!=null?html`${night?'La nuit':'En heures creuses'}, le kWh coûte <b>${price(c.prix_hc)} €</b> au lieu de <b>${price(c.prix_hp)} €</b>${night?' le jour':''}. `:''}${kvaSay}`})}
    <div class="encs">
     ${ranges.length?this._enc('Votre journée',off!=null?html`En bleu, les heures creuses : tout ce qui peut attendre y coûte <b>${part(off)} de moins</b>.`:'En bleu, les heures creuses.',
      html`<div><div class="day">${ranges.map(([a,b])=>html`<i style="left:${a/14.4}%;width:${(b-a)/14.4}%"></i>`)}<span class="now" style="left:${nowMin/14.4}%"></span></div>${H_TICKS}</div>`,
-     {wide:true,aside:`il est ${clock(now)}`}):nothing}
+     {id:'journee',wide:true,aside:`il est ${clock(now)}`}):nothing}
     ${prices}${pays}${this._machines(v)}
    </div>`;
  }
