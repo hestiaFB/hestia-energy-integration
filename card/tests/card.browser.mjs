@@ -125,10 +125,30 @@ try {
     const schemas = {};
     for (const card of ['complete', 'horloge', 'tuile', 'mini', 'chauffe_eau']) {
       ed.setConfig({ type: 'custom:hestia-energy-card', card }); await ed.updateComplete;
-      schemas[card] = ed.shadowRoot.querySelectorAll('ha-form')[1].schema.map(s => s.title ?? s.name);
+      schemas[card] = ed.shadowRoot.querySelectorAll('ha-form')[1].schema.map(s => s.type === 'grid' ? s.schema.map(x => x.name).join('+') : s.title ?? s.name);
     }
     ed.remove();
-    return { out, tiles, seen, schemas };
+    // Palette « Crépuscule »: the top of the card in colour with its ring, the theme and the dimmed colours on the element.
+    const sunny = structuredClone(message);
+    Object.assign(sunny.direct, { achat_w: 0, revente_w: 1800, soleil_w: 2400, maison_w: 600,
+      bandeau: { id: 'soleil_en_trop', couleur: 'vert', pastille: 'Bon moment', titre: 'Bon moment pour lancer une machine : le soleil est en trop.',
+        pourquoi: '1,8 kW partent au réseau pour presque rien.', rubrique: 'Bon moment', court: 'Lancez une machine', ligne: 'Le soleil est en trop.' } });
+    const sunnyConn = { subscribeMessage: async callback => { setTimeout(() => callback({ version: 1, view: sunny }), 0); return async () => {}; } };
+    const crests = [];
+    for (const c of [{ card: 'complete', couleurs: 'tamisees' }, { card: 'tuile' }, { card: 'maintenant' }, { card: 'horloge' }, { card: 'complete', tete: 'rien' }]) {
+      const card = document.createElement('hestia-energy-card');
+      card.setConfig({ type: 'custom:hestia-energy-card', ...c });
+      document.body.append(card);
+      card.hass = { connection: sunnyConn, states: {}, language: 'fr', themes: { darkMode: false } };
+      for (let i = 0; i < 50 && !card.shadowRoot?.querySelector('ha-card'); i++) await new Promise(r => setTimeout(r, 20));
+      await new Promise(r => setTimeout(r, 30)); await card.updateComplete;
+      const crest = card.shadowRoot.querySelector('.crest');
+      crests.push({ c, theme: card.getAttribute('theme'), couleurs: card.getAttribute('couleurs'), tone: crest?.dataset.c,
+        title: crest?.querySelector('.nw-band-title')?.textContent, ring: crest?.querySelector('.cadran b')?.textContent,
+        arcs: crest?.querySelectorAll('.cadran .arc').length ?? 0 });
+      card.remove();
+    }
+    return { out, tiles, seen, schemas, crests };
   }, view);
   for (const f of formats.out) {
     assert.ok(f.cards >= 1, `${JSON.stringify(f.c)}: no card`);
@@ -143,9 +163,20 @@ try {
     'Contrat', 'Chauffe-eau', 'Étiquette', 'Batterie virtuelle']);
   assert.deepEqual(formats.seen[0], { type: 'custom:hestia-energy-card', card: 'maintenant' }, 'a new format drops the parts');
   assert.deepEqual(formats.seen[1], { type: 'custom:hestia-energy-card', card: 'maintenant', unite: 'w' }, 'only what changed is written');
-  assert.deepEqual(formats.schemas.complete, ['name', 'Haut de la carte', 'En ce moment', 'Aujourd’hui et ce mois-ci', 'Votre contrat, bien utilisé', 'Pour économiser', 'En détail', 'Fonctionnalités']);
-  assert.deepEqual(formats.schemas.tuile, ['name', 'Affichage', 'Fonctionnalités']);
-  assert.deepEqual(formats.schemas.chauffe_eau, ['name', 'Contenu', 'Affichage', 'Fonctionnalités']);
+  const [full, tile, now, clockC, plain] = formats.crests;
+  assert.equal(full.theme, 'light', 'the theme follows Home Assistant');
+  assert.equal(full.couleurs, 'tamisees', 'dimmed colours on the element');
+  assert.equal(tile.couleurs, null, 'normal colours by default');
+  for (const c of [full, tile, now, clockC]) {
+    assert.equal(c.tone, 'benefit', `${JSON.stringify(c.c)}: the top of the card in colour`);
+    assert.equal(c.title, 'Lancez une machine');
+    assert.equal(c.ring, '1,8', 'the ring says the sun sent away');
+    assert.equal(c.arcs, 2, 'the sun sent away and the sun used');
+  }
+  assert.equal(plain.tone, undefined, '« En haut : Rien » keeps the plain head');
+  assert.deepEqual(formats.schemas.complete, ['name+couleurs', 'Haut de la carte', 'En ce moment', 'Aujourd’hui et ce mois-ci', 'Votre contrat, bien utilisé', 'Pour économiser', 'En détail', 'Fonctionnalités']);
+  assert.deepEqual(formats.schemas.tuile, ['name+couleurs', 'Affichage', 'Fonctionnalités']);
+  assert.deepEqual(formats.schemas.chauffe_eau, ['name+couleurs', 'Contenu', 'Affichage', 'Fonctionnalités']);
   console.log(`Carte : ${formats.out.length} formats et réglages dessinés, éditeur : OK`);
   assert.deepEqual(errors, []);
   console.log('Carte : erreur sans boucle, feuille de détail au clavier : OK');

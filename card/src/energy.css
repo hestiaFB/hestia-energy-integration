@@ -1,8 +1,8 @@
 /* Hestia Énergie : seulement ses exceptions. Toute la structure (carte, bandeau, panneaux, sections, étiquettes) vient de
    hestia-charte.css. Ici, d'après la maquette des cartes 2 (docs/maquette-cartes-2.html, validée le 8 nov. 2026), aérée
    le 17 nov. comme les cartes Hestia Weather (maquette des cartes 4) : le chiffre en grand, les mots en petit, de l'espace.
-   Couleurs de sens propres à l'énergie, prises dans la palette Aube : jamais d'autres. */
-:host { --nw-peak:var(--nw-level3); --nw-sun:var(--nw-level1); --nw-grid:var(--nw-wind); --nw-home:var(--nw-heat); --nw-water:var(--nw-rain); --nw-battery:var(--nw-calm); display:block; }
+   Couleurs de sens propres à l'énergie, prises dans la palette Crépuscule (27 déc. 2026, avant : Aube) : jamais d'autres. */
+:host { --nw-peak:var(--nw-alert); --nw-sun:var(--nw-watch); --nw-grid:var(--nw-wind); --nw-home:var(--nw-heat); --nw-water:var(--nw-rain); --nw-battery:var(--nw-calm); display:block; }
 ha-card { display:flex; flex-direction:column; gap:16px; padding:18px 20px 20px; background:var(--nw-bg); color:var(--nw-fg); container-type:inline-size; box-sizing:border-box; }
 .ico { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:9px; background:color-mix(in oklab, var(--c) 30%, transparent); color:color-mix(in oklab, var(--c) 55%, var(--nw-fg)); }
 .ico svg { width:17px; height:17px; }
@@ -113,7 +113,7 @@ ha-card.tile { gap:12px; }
 .line .ico { width:26px; height:26px; border-radius:8px; } .line .ico svg { width:15px; height:15px; }
 .line b { font-weight:650; }
 /* « En ce moment » (le modèle de Frank, 20 nov. 2026) : un léger halo autour de chaque cercle, des bulles qui grossissent au milieu du trait. */
-:host { --nw-prod:color-mix(in oklab, var(--nw-level1) 45%, var(--nw-level2)); }
+:host { --nw-prod:color-mix(in oklab, var(--nw-watch) 45%, var(--nw-act)); }
 .flow2 { display:grid; grid-template-columns:48px minmax(0,1fr) 48px minmax(0,1fr) 48px; align-items:start; gap:0 10px; padding:6px 34px 2px; }
 .flow2.two { grid-template-columns:48px minmax(0,1fr) 48px; }
 .fnode { display:flex; flex-direction:column; align-items:center; gap:1px; text-align:center; width:48px; }
@@ -486,3 +486,17 @@ ha-card.mini .mw { min-width:0; overflow:hidden; text-overflow:ellipsis; white-s
 ha-card.mini .mv { margin-left:auto; display:flex; gap:10px; align-items:baseline; white-space:nowrap; font-variant-numeric:tabular-nums; }
 ha-card.mini .mv b { font-weight:600; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
 ha-card.mini .mv b.first { font-size:var(--nw-fs-case); color:var(--nw-fg); }
+
+/* ---------- Palette « Crépuscule » (27 déc. 2026) : le haut de carte en couleur et l'horloge sur son rond foncé ----------
+   Le haut de carte (.crest, charte) touche les bords de la carte ; le nom à gauche, l'heure ou la puissance à droite. */
+ha-card > .crest { margin:-18px -20px -2px; border-radius:21px 21px 0 0; }
+ha-card.tile.nu > .crest, ha-card.part > .crest:only-child { margin:-18px -20px -20px; border-radius:21px; }
+ha-card.part > .crest + .sec { margin-top:-4px; }
+.crest .cr-top { display:flex; align-items:baseline; gap:10px; min-width:0; margin-bottom:10px; }
+.crest .cr-top .nw-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--nw-fg); }
+.crest .cr-r { margin-left:auto; white-space:nowrap; font-size:var(--nw-fs-small); color:var(--nw-fg2); font-variant-numeric:tabular-nums; }
+.crest .d-close { margin-left:8px; color:var(--nw-fg); }
+ha-card.tile.nu .cadran { zoom:.84; }
+/* L'horloge 24 h sur le rond foncé de la charte, avec ses couleurs propres. */
+.dial { --nw-fg:var(--nw-dial-fg); --nw-fg2:color-mix(in srgb, var(--nw-dial-fg) 72%, transparent); --nw-line-soft:color-mix(in srgb, var(--nw-dial-fg) 16%, transparent); }
+.dial .plateau { fill:var(--nw-dial); }

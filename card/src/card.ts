@@ -16,8 +16,8 @@ import {RUBRICS,FORMATS,RUBRIC_DEFAULT,PARTS,NOW_PARTS,USAGE_PARTS,MINI_VALUES,M
        per card, then the panels (a title in plain words, a sentence with a figure, a drawing).
    Every figure comes from the integration (hestia_energy/view): the card only puts it into words. */
 
-type Hass={callWS:<T>(msg:Record<string,unknown>)=>Promise<T>;states:Record<string,{last_updated:string}>;connection:Connection;user?:{is_admin?:boolean}};
-type Banner={id:string;couleur:string;pastille:string;titre:string;pourquoi:string};
+type Hass={callWS:<T>(msg:Record<string,unknown>)=>Promise<T>;states:Record<string,{last_updated:string}>;connection:Connection;user?:{is_admin?:boolean};themes?:{darkMode?:boolean}};
+type Banner={id:string;couleur:string;pastille:string;titre:string;pourquoi:string;rubrique?:string;court?:string;ligne?:string};
 type Period={euros:number|null;euros_energie:number|null;kwh_achetes:number;soleil_kwh:number|null;revendu_kwh:number|null;revendu_euros:number|null;soleil_couvre:number|null;soleil_garde:number|null;heures_inconnues:number;debut:string};
 type Hour={h:number;achat:number|null;soleil:number|null;revente:number|null};
 type Running={nom:string;type:string;w:number};
@@ -151,6 +151,7 @@ const RUBRIC_LOOK:Record<string,[string,string,string]>={soleil:['sun','--nw-sun
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const SHORT=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
 const LEVEL:Record<string,string>={bleu:'ok',vert:'benefit',orange:'action',rouge:'urgent'};
+const CREST:Record<string,string>={bleu:'calm',vert:'benefit',orange:'action',rouge:'urgent'};
 const TONE:Record<string,string>={bleu:'--nw-benefit',vert:'--nw-benefit',orange:'--nw-act',rouge:'--nw-alert'};
 const BANNER_ICON:Record<string,string>={fuite_eau:'drop',disjoncteur:'bolt',chauffe_eau_reseau:'drop',soleil_en_trop:'sun',soleil_machine_ok:'sun',
  soleil_chaleur:'sun',machines_ensemble:'plug',machine_sans_soleil:'sun',machine_heures_pleines:'clock',oublie:'plug',rien_hc:'clock',rien_hc_bientot:'clock',
@@ -219,6 +220,8 @@ class HestiaEnergyCard extends LitElement {
   this._config={...config,card};
   // Without the panels' titles, only their figures (the editor's « Titres des parties »).
   this.toggleAttribute('notitles',config.titres===false);
+  // « Couleurs : Tamisées » (charte, 27 Dec. 2026): the charter does the rest.
+  if(config.couleurs==='tamisees')this.setAttribute('couleurs','tamisees');else this.removeAttribute('couleurs');
  }
  getCardSize(){const c=this._config.card;return c==='mini'?1:c==='tuile'?2:c==='complete'?8:4;}
  // Like Hestia Weather: the full card (and the advice) take the whole width of the view; the others a section's.
@@ -228,6 +231,9 @@ class HestiaEnergyCard extends LitElement {
  set hass(hass:Hass){
   const other=this._hass?.connection!==hass.connection;
   this._hass=hass;
+  // The charter's light and dark shades follow Home Assistant's theme (without it, the light theme shows the dark ones).
+  const theme=hass.themes?.darkMode===false?'light':'dark';
+  if(this.getAttribute('theme')!==theme)this.setAttribute('theme',theme);
   // A new try already waits (after an error or a reload): each change of state must not cut it short (review of
   // 3 Dec. 2026: a card in error asked again at every change of the home).
   if(other||(!this._stop&&this._again===undefined))this._follow();
@@ -407,6 +413,9 @@ class HestiaEnergyCard extends LitElement {
   if(day&&s){const euros=o.valeur==='euros'&&s.euros!=null;
    return html`<ha-card class="tile">${this._ans({...head,period:'depuis minuit',...(euros?{val:eur(s.euros!),unit:'€'}:{val:kwh(s.kwh),unit:'kWh'}),cap:'pour toute la maison',
     why:why(live?(b?.couleur==='bleu'&&best?html`Rien à faire maintenant. ${this._saySave(best)}`:this._nowSay(v,false)):best?this._saySave(best):undefined)})}</ha-card>`;}
+  // Live with an advice: the top of the card alone, in its colour (palette « Crépuscule »).
+  const crest=live&&!day?this._crest(v,o.name??'Énergie',`${kw(v.direct!.maison_w)} kW pour la maison`,{fondu:false}):undefined;
+  if(crest)return html`<ha-card class="tile nu">${crest}</ha-card>`;
   if(live)return html`<ha-card class="tile">${this._ans({...head,period:'en ce moment',val:kw(v.direct!.maison_w),unit:'kW',cap:'pour toute la maison',
    why:why(b?.couleur==='bleu'&&best?html`Rien à faire maintenant. ${this._saySave(best)}`:this._nowSay(v,false))})}</ha-card>`;
   // The latest whole day: yesterday, or the day before while Enedis has not sent yesterday (HA Linky, palier 0).
@@ -420,15 +429,16 @@ class HestiaEnergyCard extends LitElement {
  private _full(v:View,pop=false){
   const c=this._config,b=v.direct?.bandeau,now=new Date(),top=c.tete??'horloge';
   const when=c.date===false?'':now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+clock(now);
-  const dial=top==='horloge'?this._clock(v):undefined;
+  const crest=top==='rien'?undefined:this._crest(v,this._name(),when,{close:pop});
+  const dial=top==='horloge'?this._clock(v,!!crest):undefined;
   // Without live power, « En ce moment » only says the price: the clock already does.
   const secs=[c.section_maintenant===false||dial&&!this._live(v)?nothing:this._nowSection(v),c.section_aujourdhui===false?nothing:this._todaySection(v),
    c.section_mois===false?nothing:this._monthSection(v)].filter(s=>s!==nothing);
   const goes=this._goes(v);
   return html`<ha-card class=${pop?'sheet':''}>
-   <div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}
-    ${pop?html`<button class="d-close" aria-label="Fermer" @click=${()=>{this._popup=undefined;}}>×</button>`:nothing}</div>
-   ${dial??(top!=='rien'&&b&&this._live(v)?html`<div class="nw-band nw-glass" data-level=${LEVEL[b.couleur]??'ok'}><div class="nw-band-row"><span class="nw-band-pic box">${icon(BANNER_ICON[b.id]??'home')}</span>
+   ${crest??html`<div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}
+    ${pop?html`<button class="d-close" aria-label="Fermer" @click=${()=>{this._popup=undefined;}}>×</button>`:nothing}</div>`}
+   ${dial??(top!=='rien'&&!crest&&b&&this._live(v)?html`<div class="nw-band nw-glass" data-level=${LEVEL[b.couleur]??'ok'}><div class="nw-band-row"><span class="nw-band-pic box">${icon(BANNER_ICON[b.id]??'home')}</span>
     <div class="nw-band-text"><p class="nw-band-kicker">En ce moment</p><p class="nw-band-title">${b.titre}</p>${b.pourquoi||this._periodSay(v)?html`<p class="nw-band-line">${b.pourquoi||this._periodSay(v)}</p>`:nothing}</div></div></div>`:nothing)}
    ${secs.length?html`<div class="periods${secs.length===2?' two':secs.length===1?' one':''}">${secs}</div>`:nothing}
    ${v.usage&&c.section_usage!==false?this._section('usage','Votre contrat, bien utilisé','sur 12 mois',this._usage(v)):nothing}
@@ -441,7 +451,37 @@ class HestiaEnergyCard extends LitElement {
      in towards the centre for the sun, yesterday's hours still to come in grey, a hand on the time. Beside it, the banner
      (or what the day says) and the figures of the moment. Without any hour of today (a Linky read the day after), the
      clock shows yesterday, whole. Nothing to draw: undefined, and the plain banner stays. */
- private _clock(v:View):TemplateResult|undefined{
+ /* ── The top of the card (palette « Crépuscule », 27 Dec. 2026): the advice in short words, large over its colour,
+    and its ring on the dark round, with the figure at stake. Only with live power and a banner. ── */
+ private _crest(v:View,name:string,right:unknown,o:{fondu?:boolean;close?:boolean}={}){
+  const d=v.direct,b=d?.bandeau;
+  if(!b||!this._live(v))return undefined;
+  const title=b.court??b.titre,line=b.court?b.ligne??b.pourquoi:b.pourquoi||this._periodSay(v);
+  return html`<div class=${`nw-band crest${o.fondu===false?'':' fondu'}`} data-c=${CREST[b.couleur]??'calm'}>
+   <div class="cr-top"><span class="nw-title">${name}</span>${right?html`<span class="cr-r">${right}</span>`:nothing}
+    ${o.close?html`<button class="d-close" aria-label="Fermer" @click=${()=>{this._popup=undefined;}}>×</button>`:nothing}</div>
+   <div class="nw-band-row"><div class="nw-band-text"><p class="nw-band-kicker">${b.rubrique??'En ce moment'}</p>
+    <p class=${`nw-band-title${title.length>24?' long':''}`}>${title}</p>${line?html`<p class="nw-band-line">${line}</p>`:nothing}</div>
+    ${this._cadran(v)}</div></div>`;
+ }
+ /** The ring: the sun sent away (green) against what the house keeps (gold); a leak's flow; the house against the
+     subscribed power; or full with a tick when there is nothing to do. */
+ private _cadran(v:View){
+  const d=v.direct!,b=d.bandeau!,kva=v.contrat?.kva;
+  let ring:[string,string,[number,string][]]|null=null;
+  if(b.couleur==='bleu')ring=null;
+  else if(b.id==='fuite_eau'&&d.fuite?.debit)ring=[num(d.fuite.debit,1),'L/min',[[1,'var(--vif)']]];
+  else if(b.couleur==='vert'&&(d.revente_w??0)>0&&(d.soleil_w??0)>0){const out=Math.min(1,d.revente_w!/d.soleil_w!);
+   ring=[kw(d.revente_w!),'kW en trop',[[out,'var(--vif)'],[1-out,'var(--nw-sun)']]];}
+  else if(kva)ring=[kw(d.maison_w??0),`kW sur ${kva}`,[[Math.min(1,(d.maison_w??0)/(kva*1000)),'var(--vif)']]];
+  else ring=[kw(d.maison_w??0),'kW',[[1,'var(--vif)']]];
+  let at=0;const many=(ring?.[2].length??0)>1;
+  return html`<span class="nw-band-pic cadran" aria-hidden="true"><svg viewBox="0 0 120 120">${ring?svg`<circle class="fond" cx="60" cy="60" r="50"></circle>
+   ${!many&&ring[2][0][0]>=1?svg`<circle class="tour" cx="60" cy="60" r="50"></circle>`:ring[2].map(([x,c])=>{const arc=svg`<circle class="arc" cx="60" cy="60" r="50" pathLength="100" style=${`stroke:${c}`} stroke-dasharray=${`${Math.max(0,x*100-(many?1.5:0))} 100`}
+    stroke-dashoffset=${-at*100} transform="rotate(-90 60 60)"></circle>`;at+=x;return arc;})}`:svg`<circle class="arc" cx="60" cy="60" r="50"></circle>`}</svg>
+   <span>${ring?html`<b>${ring[0]}</b><small>${ring[1]}</small>`:html`<svg class="coche" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`}</span></span>`;
+ }
+ private _clock(v:View,crest=false):TemplateResult|undefined{
   const today=v.heures?.aujourdhui??[],yday=v.heures?.hier??[],known=today.some(h=>h.achat!=null);
   const hours=known?today:yday;
   if(!hours.some(h=>h.achat!=null))return undefined;
@@ -495,7 +535,7 @@ class HestiaEnergyCard extends LitElement {
   const tick=(h:number,t:string,anchor:string,dy=4)=>{const [x,yy]=xy(h,R+L+16).split(' ');return svg`<text x=${x} y=${Number(yy)+dy} text-anchor=${anchor}>${t}</text>`;};
   return html`<div class="clock" data-level=${live&&b?LEVEL[b.couleur]??'ok':'ok'}>
    <svg class="dial" viewBox="0 0 340 340" role="group" aria-label=${label} @pointerleave=${()=>set()}>
-    <circle class="ring" cx="170" cy="170" r=${R}></circle>
+    <circle class="plateau" cx="170" cy="170" r="168"></circle><circle class="ring" cx="170" cy="170" r=${R}></circle>
     <g class=${`bars${pick!=null?' picking':''}`}>${bars}</g>
     ${tick(0,'0 h','middle',0)}${tick(6,'6 h','end')}${tick(12,'12 h','middle',7)}${tick(18,'18 h','start')}
     ${known?svg`<path class="hand" d=${`M${xy(at,R-6)} L${xy(at,R+L+6)}`}></path>
@@ -506,7 +546,7 @@ class HestiaEnergyCard extends LitElement {
     <g class="hits">${hits}</g>
    </svg>
    <div class="ct">
-    ${this._show('phrase')?html`${live&&b?html`<p class="nw-label">En ce moment</p>`:nothing}
+    ${this._show('phrase')&&!(crest&&live&&b)?html`${live&&b?html`<p class="nw-label">En ce moment</p>`:nothing}
     <p class="ctt">${title}</p>${line?html`<p class="ans-w">${line}</p>`:nothing}`:nothing}
     ${tempo&&this._show('tempo')?html`<div class="cstats"><div class="cstat" style="--c:var(${tempo[3]})"><span>${tempo[0]}</span><b>${tempo[1]}</b><small>${tempo[2]}</small></div></div>`:nothing}
     ${this._show('tuiles')?this._todayTiles(v):nothing}
@@ -560,7 +600,7 @@ class HestiaEnergyCard extends LitElement {
  /** « En ce moment »'s parts: the card's own list, else the complete card's (its « En ce moment » group). */
  private _nowHas(id:string){return (this._parts??picked(this._config.maintenant,NOW_PARTS)).includes(id);}
  private _flow(v:View){
-  const d=v.direct!,cheap=(d.periode??'').includes('hc'),tone=cheap?'--nw-cold':'--nw-level3';
+  const d=v.direct!,cheap=(d.periode??'').includes('hc'),tone=cheap?'--nw-cold':'--nw-alert';
   const sun=v.equipement.soleil?Math.max(0,d.soleil_w??0):null,home=Math.max(0,d.maison_w??0);
   const buying=(d.achat_w??0)>=30,selling=!buying&&(d.revente_w??0)>=30,direct=sun==null?0:Math.min(sun,home);
   const has=(id:string)=>this._nowHas(id),bat=has('batterie')?d.batterie:null;
@@ -666,6 +706,8 @@ class HestiaEnergyCard extends LitElement {
   if(!this._live(v))return this._plain('En ce moment',this._when(d),d.prix!=null?html`<div class="lines"><div class="line"><span class="ico" style="--c:var(--nw-grid)">${icon('clock')}</span>
    <span>Le kWh coûte <b>${price(d.prix)} €</b>${this._when(d)?` ${this._when(d)}`:''}${d.prochain_changement?` jusqu'à ${clock(new Date(d.prochain_changement.a))}`:''}.</span></div></div>`
    :html`<p class="say">Sans puissance en direct, Hestia ne voit pas ce que tire la maison en ce moment.</p>`);
+  const crest=this._crest(v,this._config.name??'En ce moment',`${kw(d.maison_w)} kW pour la maison`);
+  if(crest)return html`<ha-card class="part">${crest}<div class="sec solo">${this._nowBody(v)}</div></ha-card>`;
   return this._plain('En ce moment',`${kw(d.maison_w)} kW pour toute la maison`,this._nowBody(v));
  }
  private _todayCard(v:View){
@@ -684,8 +726,9 @@ class HestiaEnergyCard extends LitElement {
  /** The 24-hour clock alone, with its sentence, its figures and today's tiles. */
  private _clockCard(v:View){
   const now=new Date(),when=this._config.date===false?'':clock(now);
-  const dial=this._clock(v);
-  return html`<ha-card><div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}</div>
+  const crest=this._crest(v,this._name(),when);
+  const dial=this._clock(v,!!crest);
+  return html`<ha-card>${crest??html`<div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}</div>`}
    ${dial??html`<p class="say">L’horloge se dessine dès la première heure mesurée.</p>`}</ha-card>`;
  }
  /** One line (card: mini): the home's circle, the moment in words, the values chosen, in their order. */
