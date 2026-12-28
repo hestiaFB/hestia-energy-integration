@@ -135,7 +135,7 @@ try {
         pourquoi: '1,8 kW partent au réseau pour presque rien.', rubrique: 'Bon moment', court: 'Lancez une machine', ligne: 'Le soleil est en trop.' } });
     const sunnyConn = { subscribeMessage: async callback => { setTimeout(() => callback({ version: 1, view: sunny }), 0); return async () => {}; } };
     const crests = [];
-    for (const c of [{ card: 'complete', couleurs: 'tamisees' }, { card: 'tuile' }, { card: 'maintenant' }, { card: 'horloge' }, { card: 'complete', tete: 'rien' }]) {
+    for (const c of [{ card: 'complete', couleurs: 'tamisees' }, { card: 'tuile' }, { card: 'maintenant' }, { card: 'horloge' }, { card: 'complete', tete: 'rien' }, { card: 'maintenant', bandeau: false }, { card: 'tuile', bandeau: false }]) {
       const card = document.createElement('hestia-energy-card');
       card.setConfig({ type: 'custom:hestia-energy-card', ...c });
       document.body.append(card);
@@ -163,7 +163,7 @@ try {
     'Contrat', 'Chauffe-eau', 'Étiquette', 'Batterie virtuelle']);
   assert.deepEqual(formats.seen[0], { type: 'custom:hestia-energy-card', card: 'maintenant' }, 'a new format drops the parts');
   assert.deepEqual(formats.seen[1], { type: 'custom:hestia-energy-card', card: 'maintenant', unite: 'w' }, 'only what changed is written');
-  const [full, tile, now, clockC, plain] = formats.crests;
+  const [full, tile, now, clockC, plain, nowOff, tileOff] = formats.crests;
   assert.equal(full.theme, 'light', 'the theme follows Home Assistant');
   assert.equal(full.couleurs, 'tamisees', 'dimmed colours on the element');
   assert.equal(tile.couleurs, null, 'normal colours by default');
@@ -174,6 +174,8 @@ try {
     assert.equal(c.arcs, 2, 'the sun sent away and the sun used');
   }
   assert.equal(plain.tone, undefined, '« En haut : Rien » keeps the plain head');
+  assert.equal(nowOff.tone, undefined, '« Le conseil en grand en haut » off: « En ce moment » as before 1.3.0');
+  assert.equal(tileOff.tone, undefined, '« Le conseil en grand en haut » off: the tile as before 1.3.0');
   assert.deepEqual(formats.schemas.complete, ['name+couleurs', 'Haut de la carte', 'En ce moment', 'Aujourd’hui et ce mois-ci', 'Votre contrat, bien utilisé', 'Pour économiser', 'En détail', 'Fonctionnalités']);
   assert.deepEqual(formats.schemas.tuile, ['name+couleurs', 'Affichage', 'Fonctionnalités']);
   assert.deepEqual(formats.schemas.chauffe_eau, ['name+couleurs', 'Contenu', 'Affichage', 'Fonctionnalités']);

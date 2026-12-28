@@ -25,7 +25,7 @@ const SPAN:[string,string][]=[['jour','Hier'],['semaine','La semaine'],['mois','
 
 /** Every setting's default: a value equal to it is not written. */
 const DEFAULTS:Record<string,unknown>={
- tap_action:'rien',hold_action:'rien',page:'',titres:true,couleurs:'normales',
+ tap_action:'rien',hold_action:'rien',page:'',titres:true,couleurs:'normales',bandeau:true,
  tete:'horloge',date:true,hier:true,
  section_maintenant:true,maintenant:NOW_PARTS.map(([id])=>id),unite:'auto',bulles:true,
  section_aujourdhui:true,section_mois:true,chiffre:'euros',comparer:true,
@@ -38,7 +38,7 @@ const DEFAULTS:Record<string,unknown>={
 
 const LABELS:Record<string,string>={
  name:'Titre facultatif',tap_action:'Un appui',hold_action:'Un appui long',page:'La page à ouvrir',
- couleurs:'Couleurs',contenu:'Ce que montre la carte',titres:'Le titre de chaque partie',
+ couleurs:'Couleurs',bandeau:'Le conseil en grand en haut',contenu:'Ce que montre la carte',titres:'Le titre de chaque partie',
  tete:'En haut',date:'L’heure et la date',hier:'Hier en pâle sur l’horloge',
  section_maintenant:'Montrer « En ce moment »',maintenant:'Ce qu’elle montre',unite:'L’unité',bulles:'Les bulles qui coulent',
  section_aujourdhui:'Montrer « Aujourd’hui »',section_mois:'Montrer « Ce mois-ci »',chiffre:'Le chiffre en grand',comparer:'Face à hier et à l’an dernier',
@@ -55,6 +55,7 @@ const HELPERS:Record<string,string>={
  contenu:'Décochez ce qui ne vous sert pas, glissez pour changer l’ordre.',
  titres:'Éteint : les parties s’enchaînent sans titre.',
  couleurs:'Tamisées : le haut de la carte en couleurs plus douces, pour un écran toujours allumé ou le soir.',
+ bandeau:'Éteint : la carte comme avant la 1.3.0, sans le conseil du moment en grand.',
  hier:'Les heures à venir montrent la même heure hier.',
  unite:'Automatique : des W sous 1 kW, puis des kW.',
  comparer:'La même heure hier, le même mois l’an dernier.',
@@ -77,7 +78,7 @@ function schemaOf(card:string,cfg:Config):Field[]{
  switch(card){
   case 'complete':return [name,
    group('Haut de la carte','mdi:page-layout-header',[{name:'tete',selector:pick([['horloge','L’horloge 24 h'],['bandeau','Le bandeau du moment'],['rien','Rien']])},
-    {name:'date',selector:yes},{name:'hier',selector:yes}],true),
+    {name:'bandeau',selector:yes},{name:'date',selector:yes},{name:'hier',selector:yes}],true),
    group('En ce moment','mdi:home-lightning-bolt-outline',[{name:'section_maintenant',selector:yes},{name:'maintenant',selector:many(NOW_PARTS)},
     {name:'unite',selector:pick([['auto','Automatique'],['w','Toujours en W']])},{name:'bulles',selector:yes}]),
    group('Aujourd’hui et ce mois-ci','mdi:calendar-today',[{name:'section_aujourdhui',selector:yes},{name:'section_mois',selector:yes},
@@ -87,14 +88,14 @@ function schemaOf(card:string,cfg:Config):Field[]{
     {name:'note',selector:yes},{name:'pour_a',selector:yes}]),
    group('En détail','mdi:view-grid-outline',[{name:'rubriques',selector:many(RUBRIC_NAMES)},{name:'grises',selector:yes}]),
    features];
-  case 'horloge':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'date',selector:yes},{name:'hier',selector:yes}]),features];
-  case 'maintenant':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'unite',selector:pick([['auto','Automatique'],['w','Toujours en W']])},{name:'bulles',selector:yes}]),features];
+  case 'horloge':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'bandeau',selector:yes},{name:'date',selector:yes},{name:'hier',selector:yes}]),features];
+  case 'maintenant':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'bandeau',selector:yes},{name:'unite',selector:pick([['auto','Automatique'],['w','Toujours en W']])},{name:'bulles',selector:yes}]),features];
   case 'aujourdhui':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'chiffre',selector:pick([['euros','Les euros'],['kwh','Les kWh']])}]),features];
   case 'conseils':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'periode',selector:pick(SPAN)}]),features];
   case 'appareils':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'appareils',selector:pick([['top','Les 5 plus gros, et ceux en marche'],['tous','Tous']])}]),features];
   case 'chauffe_eau':return [name,...content(),group('Affichage','mdi:palette-outline',[{name:'cout',selector:pick([['jour','Aujourd’hui'],['semaine','La semaine'],['mois','Le mois']])},
    {name:'marche_forcee',selector:yes}]),features];
-  case 'tuile':return [name,group('Affichage','mdi:palette-outline',[{name:'valeur',selector:pick([['puissance','La puissance du moment'],['euros','Les euros du jour'],['kwh','Les kWh du jour']])},
+  case 'tuile':return [name,group('Affichage','mdi:palette-outline',[{name:'bandeau',selector:yes},{name:'valeur',selector:pick([['puissance','La puissance du moment'],['euros','Les euros du jour'],['kwh','Les kWh du jour']])},
    {name:'phrase',selector:pick([['conseil','Le moment, ou un conseil'],['faire','Seulement ce qu’il faut faire'],['rien','Aucune phrase']])},{name:'pastille',selector:yes}],true),features];
   case 'mini':return [name,group('Affichage','mdi:palette-outline',[{name:'valeurs',selector:many(MINI_VALUES)},{name:'mots',selector:yes}],true),features];
   default:return [name,...content(),features];

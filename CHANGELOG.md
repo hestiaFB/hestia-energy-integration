@@ -1,3 +1,9 @@
+## 1.3.1 — Le conseil en haut des cartes, au choix
+
+### Améliorations
+
+- **« Le conseil en grand en haut »**, un nouveau réglage dans l'éditeur des cartes « En ce moment », Horloge, Tuile et Complète. Allumé par défaut, comme en 1.3.0. Éteint, la carte redevient comme avant la 1.3.0, sans le grand « Rien à faire » ni le conseil en couleur en haut.
+
 ## 1.3.0 — Le haut des cartes en couleur (palette Crépuscule)
 
 Les cartes prennent la palette « Crépuscule », la même que les autres briques Hestia.
