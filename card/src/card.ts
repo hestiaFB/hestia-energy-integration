@@ -455,7 +455,8 @@ class HestiaEnergyCard extends LitElement {
     and its ring on the dark round, with the figure at stake. Only with live power and a banner. ── */
  private _crest(v:View,name:string,right:unknown,o:{fondu?:boolean;close?:boolean}={}){
   const d=v.direct,b=d?.bandeau;
-  if(!b||!this._live(v))return undefined;
+  // « Le conseil en grand en haut » turned off (Frank, 28 Dec. 2026): the card as before 1.3.0.
+  if(!b||!this._live(v)||this._config.bandeau===false)return undefined;
   const title=b.court??b.titre,line=b.court?b.ligne??b.pourquoi:b.pourquoi||this._periodSay(v);
   return html`<div class=${`nw-band crest${o.fondu===false?'':' fondu'}`} data-c=${CREST[b.couleur]??'calm'}>
    <div class="cr-top"><span class="nw-title">${name}</span>${right?html`<span class="cr-r">${right}</span>`:nothing}

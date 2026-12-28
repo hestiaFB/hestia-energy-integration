@@ -12,7 +12,7 @@ export type Config={type:string;card?:string;name?:string;
  // The parts of the card, ticked and in order; the panels' titles.
  contenu?:string[];titres?:boolean;couleurs?:string;
  // The complete card.
- tete?:'horloge'|'bandeau'|'rien';date?:boolean;hier?:boolean;
+ tete?:'horloge'|'bandeau'|'rien';bandeau?:boolean;date?:boolean;hier?:boolean;
  section_maintenant?:boolean;maintenant?:string[];
  section_aujourdhui?:boolean;section_mois?:boolean;chiffre?:'euros'|'kwh';comparer?:boolean;
  section_usage?:boolean;usage?:string[];
