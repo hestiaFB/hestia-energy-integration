@@ -1,6 +1,6 @@
-## 1.3.0b1 — Le haut des cartes en couleur (palette Crépuscule)
+## 1.3.0 — Le haut des cartes en couleur (palette Crépuscule)
 
-Une bêta : les cartes prennent la palette « Crépuscule », la même que les autres briques Hestia.
+Les cartes prennent la palette « Crépuscule », la même que les autres briques Hestia.
 
 ### Nouveautés
 
