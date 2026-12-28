@@ -134,21 +134,31 @@ try {
       bandeau: { id: 'soleil_en_trop', couleur: 'vert', pastille: 'Bon moment', titre: 'Bon moment pour lancer une machine : le soleil est en trop.',
         pourquoi: '1,8 kW partent au réseau pour presque rien.', rubrique: 'Bon moment', court: 'Lancez une machine', ligne: 'Le soleil est en trop.' } });
     const sunnyConn = { subscribeMessage: async callback => { setTimeout(() => callback({ version: 1, view: sunny }), 0); return async () => {}; } };
+    const earlyConn = { subscribeMessage: async callback => { setTimeout(() => callback({ version: 1, view: { ...sunny, heures: { aujourdhui: [], hier: [] } } }), 0); return async () => {}; } };
     const crests = [];
-    for (const c of [{ card: 'complete', couleurs: 'tamisees' }, { card: 'tuile' }, { card: 'maintenant' }, { card: 'horloge' }, { card: 'complete', tete: 'rien' }, { card: 'maintenant', bandeau: false }, { card: 'tuile', bandeau: false }]) {
+    for (const c of [{ card: 'complete', couleurs: 'tamisees' }, { card: 'tuile' }, { card: 'maintenant' }, { card: 'horloge' }, { card: 'complete', tete: 'rien' }, { card: 'maintenant', bandeau: false }, { card: 'tuile', bandeau: false },
+      { card: 'complete', tete: 'bandeau' }, { card: 'horloge', bandeau: false }, { card: 'horloge', early: true }]) {
       const card = document.createElement('hestia-energy-card');
       card.setConfig({ type: 'custom:hestia-energy-card', ...c });
       document.body.append(card);
-      card.hass = { connection: sunnyConn, states: {}, language: 'fr', themes: { darkMode: false } };
+      // « early »: no hour measured yet, so no clock.
+      card.hass = { connection: c.early ? earlyConn : sunnyConn, states: {}, language: 'fr', themes: { darkMode: false } };
       for (let i = 0; i < 50 && !card.shadowRoot?.querySelector('ha-card'); i++) await new Promise(r => setTimeout(r, 20));
       await new Promise(r => setTimeout(r, 30)); await card.updateComplete;
       const crest = card.shadowRoot.querySelector('.crest');
       crests.push({ c, theme: card.getAttribute('theme'), couleurs: card.getAttribute('couleurs'), tone: crest?.dataset.c,
-        title: crest?.querySelector('.nw-band-title')?.textContent, ring: crest?.querySelector('.cadran b')?.textContent,
+        title: crest?.querySelector('.nw-band-title')?.textContent, ring: crest?.querySelector('.cadran b')?.textContent, gauge: crest?.querySelector('.gauge p')?.textContent,
+        dials: card.shadowRoot.querySelectorAll('.dial').length, inside: !!crest?.querySelector('.dial'),
         arcs: crest?.querySelectorAll('.cadran .arc').length ?? 0 });
       card.remove();
     }
-    return { out, tiles, seen, schemas, crests };
+    document.documentElement.style.setProperty('--primary-text-color', '#e5e9f0');
+    const nord = document.createElement('hestia-energy-card');
+    nord.setConfig({ type: 'custom:hestia-energy-card' }); document.body.append(nord);
+    nord.hass = { connection: sunnyConn, states: {}, language: 'fr', themes: { darkMode: false } };
+    const shade = nord.getAttribute('theme');
+    nord.remove(); document.documentElement.style.removeProperty('--primary-text-color');
+    return { out, tiles, seen, schemas, crests, shade };
   }, view);
   for (const f of formats.out) {
     assert.ok(f.cards >= 1, `${JSON.stringify(f.c)}: no card`);
@@ -163,16 +173,27 @@ try {
     'Contrat', 'Chauffe-eau', 'Étiquette', 'Batterie virtuelle']);
   assert.deepEqual(formats.seen[0], { type: 'custom:hestia-energy-card', card: 'maintenant' }, 'a new format drops the parts');
   assert.deepEqual(formats.seen[1], { type: 'custom:hestia-energy-card', card: 'maintenant', unite: 'w' }, 'only what changed is written');
-  const [full, tile, now, clockC, plain, nowOff, tileOff] = formats.crests;
+  const [full, tile, now, clockC, plain, nowOff, tileOff, banner, clockOff, early] = formats.crests;
   assert.equal(full.theme, 'light', 'the theme follows Home Assistant');
   assert.equal(full.couleurs, 'tamisees', 'dimmed colours on the element');
   assert.equal(tile.couleurs, null, 'normal colours by default');
   for (const c of [full, tile, now, clockC]) {
     assert.equal(c.tone, 'benefit', `${JSON.stringify(c.c)}: the top of the card in colour`);
     assert.equal(c.title, 'Lancez une machine');
-    assert.equal(c.ring, '1,8', 'the ring says the sun sent away');
-    assert.equal(c.arcs, 2, 'the sun sent away and the sun used');
   }
+  // One circle only: the clock in the top of the card, with the figure as a gauge; the ring where there is no clock.
+  for (const c of [full, clockC]) {
+    assert.ok(c.inside && c.dials === 1, `${JSON.stringify(c.c)}: one clock, in the top of the card`);
+    assert.equal(c.ring, undefined, 'no ring beside the clock');
+    assert.match(c.gauge, /1,8 kW en trop sur 2,4 kW de soleil/);
+  }
+  for (const c of [tile, now, banner, early]) {
+    assert.equal(c.ring, '1,8', `${JSON.stringify(c.c)}: the ring says the sun sent away`);
+    assert.equal(c.arcs, 2, 'the sun sent away and the sun used');
+    assert.equal(c.gauge, undefined);
+  }
+  assert.ok(clockOff.dials === 1 && !clockOff.inside, 'without the advice, the clock alone');
+  assert.equal(formats.shade, 'dark', 'a dark theme without its dark mode keeps the dark shades');
   assert.equal(plain.tone, undefined, '« En haut : Rien » keeps the plain head');
   assert.equal(nowOff.tone, undefined, '« Le conseil en grand en haut » off: « En ce moment » as before 1.3.0');
   assert.equal(tileOff.tone, undefined, '« Le conseil en grand en haut » off: the tile as before 1.3.0');

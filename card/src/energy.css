@@ -273,7 +273,7 @@ button.piste:focus-visible { outline:2px solid var(--nw-accent); outline-offset:
 .dial .next { stroke:color-mix(in srgb, var(--nw-fg) 13%, transparent); }
 .dial .hand { fill:none; stroke:var(--nw-fg); stroke-width:2; stroke-linecap:round; }
 .dial .tip, .dial .ping { fill:var(--nw-fg); }
-.dial text { fill:var(--nw-fg2); font-size:11px; font-weight:600; }
+.dial text { fill:var(--nw-fg2); font-size:12px; font-weight:600; }
 .dial .cv { fill:var(--nw-fg); font-size:30px; font-weight:300; letter-spacing:-.03em; text-anchor:middle; font-variant-numeric:tabular-nums; }
 .dial .cl { font-size:12px; text-anchor:middle; }
 .dial .bars { transform-box:view-box; transform-origin:50% 50%; animation:nw-dial-in 1.2s cubic-bezier(.2,.8,.2,1) both; }
@@ -487,16 +487,46 @@ ha-card.mini .mv { margin-left:auto; display:flex; gap:10px; align-items:baselin
 ha-card.mini .mv b { font-weight:600; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
 ha-card.mini .mv b.first { font-size:var(--nw-fs-case); color:var(--nw-fg); }
 
-/* ---------- Palette « Crépuscule » (27 déc. 2026) : le haut de carte en couleur et l'horloge sur son rond foncé ----------
-   Le haut de carte (.crest, charte) touche les bords de la carte ; le nom à gauche, l'heure ou la puissance à droite. */
-ha-card > .crest { margin:-18px -20px -2px; border-radius:21px 21px 0 0; }
+/* ---------- Le haut de carte (palette « Crépuscule », 27 déc. 2026 ; refait le 28 déc. d'après la maquette « Un seul cercle, trois
+   fonds », fond A) : le nom à gauche, l'heure ou la puissance à droite. Un seul cercle, sans rond foncé : l'horloge quand la carte en a une, le
+   conseil à côté ; sinon l'anneau, contre le conseil. La couleur vient de ce cercle et s'éteint dans le fond de la carte. */
+ha-card > .crest { --nw-dial-fg:var(--nw-fg); --tone:var(--vif); --gold:var(--nw-sun); margin:-18px -20px -2px; border-radius:21px 21px 0 0; }
 ha-card.tile.nu > .crest, ha-card.part > .crest:only-child { margin:-18px -20px -20px; border-radius:21px; }
 ha-card.part > .crest + .sec { margin-top:-4px; }
 .crest .cr-top { display:flex; align-items:baseline; gap:10px; min-width:0; margin-bottom:10px; }
 .crest .cr-top .nw-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--nw-fg); }
 .crest .cr-r { margin-left:auto; white-space:nowrap; font-size:var(--nw-fs-small); color:var(--nw-fg2); font-variant-numeric:tabular-nums; }
 .crest .d-close { margin-left:8px; color:var(--nw-fg); }
+ha-card > .crest::before { background:radial-gradient(circle 400px at 70px 60% in oklab, color-mix(in oklab, var(--glow) 92%, transparent), transparent); }
+ha-card > .crest.fondu::before { -webkit-mask-image:linear-gradient(#000 45%, transparent 98%); mask-image:linear-gradient(#000 45%, transparent 98%); }
+ha-card > .crest.timed::before { background:radial-gradient(circle 640px at 170px 175px in oklab, color-mix(in oklab, var(--glow) 92%, transparent), color-mix(in oklab, var(--glow) 40%, transparent) 45%, transparent);
+  -webkit-mask-image:linear-gradient(#000 58%, transparent 98%); mask-image:linear-gradient(#000 58%, transparent 98%); }
+.crest .nw-band-row { gap:18px; }
+.crest .nw-band-row .nw-band-title { font-size:min(38px, 8.6cqi); } .crest .nw-band-row .nw-band-title.long { font-size:min(30px, 7cqi); }
+.crest .cadran { --rond:none; order:0; width:112px; height:112px; margin:0; color:var(--nw-fg); }
+.crest .cadran > svg { width:104px; height:104px; } .crest .cadran > svg :is(.fond, .arc, .tour) { stroke-width:9; }
+.crest .cadran > svg :is(.arc, .tour) { stroke:var(--tone); } .crest .cadran .coche { stroke:currentColor; }
 ha-card.tile.nu .cadran { zoom:.84; }
-/* L'horloge 24 h sur le rond foncé de la charte, avec ses couleurs propres. */
-.dial { --nw-fg:var(--nw-dial-fg); --nw-fg2:color-mix(in srgb, var(--nw-dial-fg) 72%, transparent); --nw-line-soft:color-mix(in srgb, var(--nw-dial-fg) 16%, transparent); }
-.dial .plateau { fill:var(--nw-dial); }
+.gauge { margin-top:14px; max-width:420px; } .gauge p { margin:0 0 7px; font-size:15px; } .gauge p b { font-weight:750; }
+.gauge div { display:flex; gap:3px; height:9px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--nw-fg) 16%, transparent); } .gauge i { display:block; height:100%; min-width:0; }
+/* L'horloge dans le haut de carte : au téléphone le conseil, l'horloge, la journée ; en large, côte à côte. */
+.crest.timed { padding-bottom:22px; }
+.crest .clock { display:grid; grid-template-columns:minmax(0, 1fr); justify-items:center; gap:16px; }
+.crest .clock > .nw-band-text { width:100%; }
+.crest .cstat { background:color-mix(in oklab, var(--nw-fg) 6%, transparent); } :host([theme="light"]) .crest .cstat { background:color-mix(in oklab, var(--nw-fg) 4%, transparent); }
+@container (min-width:680px) {
+ .crest .clock { grid-template-columns:300px minmax(0, 1fr); gap:18px 32px; justify-items:stretch; }
+ .crest .clock > * { grid-column:2; } .crest .clock > .dial { grid-column:1; grid-row:1 / 3; align-self:start; }
+ .crest .clock > .nw-band-text { grid-row:1; align-self:end; } .crest .clock > .ct { grid-row:2; align-self:start; }
+ .crest .clock:not(:has(> .ct > *)) > .nw-band-text { grid-row:1 / 3; align-self:center; }
+}
+@container (min-width:1150px) {
+ .crest .clock:has(> .ct > *) { grid-template-columns:300px minmax(300px, 5fr) minmax(0, 8fr); column-gap:40px; }
+ .crest .clock:has(> .ct > *) > * { grid-row:1; align-self:center; } .crest .clock > .ct { grid-column:3; }
+}
+/* En thème clair, les traits pastel sont foncés et plus vifs, pour se lire sur le fond clair sans rond foncé derrière. */
+:host([theme="light"]) .crest > * { --tone:color-mix(in oklab, var(--vif) 68%, var(--vive, #55606e)); --gold:color-mix(in oklab, var(--nw-sun) 72%, #b98500); }
+[data-c="calm"] { --vive:#1f6fc8; } [data-c="benefit"] { --vive:#00865c; } [data-c="action"] { --vive:#d65400; } [data-c="urgent"] { --vive:#c8002f; } [data-c="fire"] { --vive:#b47600; }
+:host([theme="light"]) .dial { --vive-home:color-mix(in oklab, var(--nw-heat) 66%, #dc5600); --vive-cold:color-mix(in oklab, var(--nw-cold) 66%, #1f74d0); --vive-sun:color-mix(in oklab, var(--nw-watch) 66%, #b98500); }
+:host([theme="light"]) .dial .bars { --nw-home:var(--vive-home); --nw-cold:var(--vive-cold); --nw-sun:var(--vive-sun); }
+:host([theme="light"][couleurs="tamisees"]) .crest > * { --tone:color-mix(in oklab, var(--vif) 82%, var(--vive, #55606e)); --gold:color-mix(in oklab, var(--nw-sun) 84%, #b98500); }
