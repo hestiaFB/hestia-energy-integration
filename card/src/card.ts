@@ -150,6 +150,15 @@ const RUBRIC_LOOK:Record<string,[string,string,string]>={soleil:['sun','--nw-sun
  chauffe_eau:['heater','--nw-water','Chauffe-eau'],etiquette:['home','--nw-home','Étiquette'],batterie_virtuelle:['battery','--nw-sun','Batterie virtuelle']};
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const SHORT=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+/** How light a CSS colour is, 0 to 1; null when the browser does not give it back as a plain colour. */
+let ctx:CanvasRenderingContext2D|null|undefined;
+const lightness=(color:string)=>{
+ ctx??=document.createElement('canvas').getContext('2d');
+ if(!ctx||!CSS.supports('color',color))return null;
+ ctx.fillStyle=color;
+ const hex=/^#(..)(..)(..)$/.exec(ctx.fillStyle),rgb=hex?hex.slice(1).map(x=>parseInt(x,16)):/^rgba?\(([^)]+)\)$/.exec(ctx.fillStyle)?.[1].split(',').map(Number);
+ return rgb?(.299*rgb[0]+.587*rgb[1]+.114*rgb[2])/255:null;
+};
 const LEVEL:Record<string,string>={bleu:'ok',vert:'benefit',orange:'action',rouge:'urgent'};
 const CREST:Record<string,string>={bleu:'calm',vert:'benefit',orange:'action',rouge:'urgent'};
 const TONE:Record<string,string>={bleu:'--nw-benefit',vert:'--nw-benefit',orange:'--nw-act',rouge:'--nw-alert'};
@@ -209,7 +218,7 @@ class HestiaEnergyCard extends LitElement {
  declare _hover?:number;declare _pin?:number;
  /** The complete card over the page (a tap or a long press on another card), and the parts the card shows. */
  declare _popup?:boolean;private _parts?:string[];
- private _hass?:Hass;private _config:Config={type:'custom:hestia-energy-card',card:'complete'};private _stop?:()=>void;private _again?:number;
+ private _hass?:Hass;private _themes?:Hass['themes'];private _config:Config={type:'custom:hestia-energy-card',card:'complete'};private _stop?:()=>void;private _again?:number;
  constructor(){super();this._folded=new Set();}
 
  static getStubConfig(){return {card:'complete'};}
@@ -232,13 +241,19 @@ class HestiaEnergyCard extends LitElement {
   const other=this._hass?.connection!==hass.connection;
   this._hass=hass;
   // The charter's light and dark shades follow Home Assistant's theme (without it, the light theme shows the dark ones).
-  const theme=hass.themes?.darkMode===false?'light':'dark';
-  if(this.getAttribute('theme')!==theme)this.setAttribute('theme',theme);
+  if(!this.hasAttribute('theme')||hass.themes!==this._themes){this._themes=hass.themes;this._shade(hass);requestAnimationFrame(()=>this._shade(hass));}
   // A new try already waits (after an error or a reload): each change of state must not cut it short (review of
   // 3 Dec. 2026: a card in error asked again at every change of the home).
   if(other||(!this._stop&&this._again===undefined))this._follow();
  }
- connectedCallback(){super.connectedCallback();this._follow();
+ /** Light or dark. The text colour of the theme decides: a dark theme can come without its dark mode, and the top of the
+     card is now drawn on the card's own background. Read once a theme, not at every state; again at the next frame, once
+     Home Assistant has set the new theme's colours. */
+ private _shade(hass:Hass){
+  const ink=this.isConnected?getComputedStyle(this).getPropertyValue('--primary-text-color').trim():'',light=ink?lightness(ink):null;
+  this.setAttribute('theme',(light==null?hass.themes?.darkMode===false:light<.5)?'light':'dark');
+ }
+ connectedCallback(){super.connectedCallback();if(this._hass)this._shade(this._hass);this._follow();
   this.addEventListener('click',this._tap);this.addEventListener('pointerdown',this._down);
   for(const e of ['pointerup','pointercancel','pointerleave'])this.addEventListener(e,this._up);}
  disconnectedCallback(){super.disconnectedCallback();this._unfollow();
@@ -429,8 +444,8 @@ class HestiaEnergyCard extends LitElement {
  private _full(v:View,pop=false){
   const c=this._config,b=v.direct?.bandeau,now=new Date(),top=c.tete??'horloge';
   const when=c.date===false?'':now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+clock(now);
-  const crest=top==='rien'?undefined:this._crest(v,this._name(),when,{close:pop});
-  const dial=top==='horloge'?this._clock(v,!!crest):undefined;
+  const crest=top==='rien'?undefined:this._crest(v,this._name(),when,{close:pop,clock:top==='horloge'});
+  const dial=top==='horloge'&&!crest?this._clock(v):undefined;
   // Without live power, « En ce moment » only says the price: the clock already does.
   const secs=[c.section_maintenant===false||dial&&!this._live(v)?nothing:this._nowSection(v),c.section_aujourdhui===false?nothing:this._todaySection(v),
    c.section_mois===false?nothing:this._monthSection(v)].filter(s=>s!==nothing);
@@ -451,38 +466,48 @@ class HestiaEnergyCard extends LitElement {
      in towards the centre for the sun, yesterday's hours still to come in grey, a hand on the time. Beside it, the banner
      (or what the day says) and the figures of the moment. Without any hour of today (a Linky read the day after), the
      clock shows yesterday, whole. Nothing to draw: undefined, and the plain banner stays. */
- /* ── The top of the card (palette « Crépuscule », 27 Dec. 2026): the advice in short words, large over its colour,
-    and its ring on the dark round, with the figure at stake. Only with live power and a banner. ── */
- private _crest(v:View,name:string,right:unknown,o:{fondu?:boolean;close?:boolean}={}){
+ /* ── The top of the card (palette « Crépuscule », 27 Dec. 2026): the advice in short words, large, in its colour. Only with
+    live power and a banner. One circle only (Frank, 28 Dec. 2026): the clock itself when the card has one, the advice beside
+    it and the figure at stake as a gauge; the ring at the left of the advice on the cards without a clock. ── */
+ private _crest(v:View,name:string,right:unknown,o:{fondu?:boolean;close?:boolean;clock?:boolean}={}){
   const d=v.direct,b=d?.bandeau;
   // « Le conseil en grand en haut » turned off (Frank, 28 Dec. 2026): the card as before 1.3.0.
   if(!b||!this._live(v)||this._config.bandeau===false)return undefined;
-  const title=b.court??b.titre,line=b.court?b.ligne??b.pourquoi:b.pourquoi||this._periodSay(v);
-  return html`<div class=${`nw-band crest${o.fondu===false?'':' fondu'}`} data-c=${CREST[b.couleur]??'calm'}>
+  const title=b.court??b.titre,line=b.court?b.ligne??b.pourquoi:b.pourquoi||this._periodSay(v),clock=!!o.clock&&this._timed(v);
+  const say=html`<div class="nw-band-text"><p class="nw-band-kicker">${b.rubrique??'En ce moment'}</p>
+    <p class=${`nw-band-title${title.length>24?' long':''}`}>${title}</p>${line?html`<p class="nw-band-line">${line}</p>`:nothing}${clock?this._gauge(v):nothing}</div>`;
+  return html`<div class=${`nw-band crest${o.fondu===false?'':' fondu'}${clock?' timed':''}`} data-c=${CREST[b.couleur]??'calm'}>
    <div class="cr-top"><span class="nw-title">${name}</span>${right?html`<span class="cr-r">${right}</span>`:nothing}
     ${o.close?html`<button class="d-close" aria-label="Fermer" @click=${()=>{this._popup=undefined;}}>×</button>`:nothing}</div>
-   <div class="nw-band-row"><div class="nw-band-text"><p class="nw-band-kicker">${b.rubrique??'En ce moment'}</p>
-    <p class=${`nw-band-title${title.length>24?' long':''}`}>${title}</p>${line?html`<p class="nw-band-line">${line}</p>`:nothing}</div>
-    ${this._cadran(v)}</div></div>`;
+   ${clock?this._clock(v,say):html`<div class="nw-band-row">${this._cadran(v)}${say}</div>`}</div>`;
  }
- /** The ring: the sun sent away (green) against what the house keeps (gold); a leak's flow; the house against the
-     subscribed power; or full with a tick when there is nothing to do. */
+ /** The figure at stake: the sun sent away against what the house keeps (gold); a leak's flow; the house against the
+     subscribed power; nothing when there is nothing to do. `parts` are shares of the whole. */
+ private _stake(v:View):{n:string;unit:string;rest:string;parts:[number,string][]}|null{
+  const d=v.direct!,b=d.bandeau!,kva=v.contrat?.kva,home=d.maison_w??0,sun=d.soleil_w??0,sold=d.revente_w??0;
+  if(b.couleur==='bleu')return null;
+  if(b.id==='fuite_eau'&&d.fuite?.debit)return {n:num(d.fuite.debit,1),unit:'L/min',rest:'en ce moment',parts:[[1,'var(--tone)']]};
+  if(b.couleur==='vert'&&sold>0&&sun>0){const out=Math.min(1,sold/sun);
+   return {n:kw(sold),unit:'kW en trop',rest:`sur ${kw(sun)} kW de soleil`,parts:[[out,'var(--tone)'],[1-out,'var(--gold)']]};}
+  if(kva)return {n:kw(home),unit:`kW sur ${kva}`,rest:'de votre abonnement',parts:[[Math.min(1,home/(kva*1000)),'var(--tone)']]};
+  return {n:kw(home),unit:'kW',rest:'pour la maison',parts:[[1,'var(--tone)']]};
+ }
+ private _gauge(v:View){
+  const s=this._stake(v);
+  return s?html`<div class="gauge"><p><b>${s.n} ${s.unit}</b> ${s.rest}</p><div aria-hidden="true">${s.parts.filter(([x])=>x>0).map(([x,c])=>html`<i style=${`width:${x*100}%;background:${c}`}></i>`)}</div></div>`:nothing;
+ }
  private _cadran(v:View){
-  const d=v.direct!,b=d.bandeau!,kva=v.contrat?.kva;
-  let ring:[string,string,[number,string][]]|null=null;
-  if(b.couleur==='bleu')ring=null;
-  else if(b.id==='fuite_eau'&&d.fuite?.debit)ring=[num(d.fuite.debit,1),'L/min',[[1,'var(--vif)']]];
-  else if(b.couleur==='vert'&&(d.revente_w??0)>0&&(d.soleil_w??0)>0){const out=Math.min(1,d.revente_w!/d.soleil_w!);
-   ring=[kw(d.revente_w!),'kW en trop',[[out,'var(--vif)'],[1-out,'var(--nw-sun)']]];}
-  else if(kva)ring=[kw(d.maison_w??0),`kW sur ${kva}`,[[Math.min(1,(d.maison_w??0)/(kva*1000)),'var(--vif)']]];
-  else ring=[kw(d.maison_w??0),'kW',[[1,'var(--vif)']]];
-  let at=0;const many=(ring?.[2].length??0)>1;
-  return html`<span class="nw-band-pic cadran" aria-hidden="true"><svg viewBox="0 0 120 120">${ring?svg`<circle class="fond" cx="60" cy="60" r="50"></circle>
-   ${!many&&ring[2][0][0]>=1?svg`<circle class="tour" cx="60" cy="60" r="50"></circle>`:ring[2].map(([x,c])=>{const arc=svg`<circle class="arc" cx="60" cy="60" r="50" pathLength="100" style=${`stroke:${c}`} stroke-dasharray=${`${Math.max(0,x*100-(many?1.5:0))} 100`}
+  const s=this._stake(v);
+  let at=0;const many=(s?.parts.length??0)>1;
+  return html`<span class="nw-band-pic cadran" aria-hidden="true"><svg viewBox="0 0 120 120">${s?svg`<circle class="fond" cx="60" cy="60" r="50"></circle>
+   ${!many&&s.parts[0][0]>=1?svg`<circle class="tour" cx="60" cy="60" r="50"></circle>`:s.parts.map(([x,c])=>{const arc=svg`<circle class="arc" cx="60" cy="60" r="50" pathLength="100" style=${`stroke:${c}`} stroke-dasharray=${`${Math.max(0,x*100-(many?1.5:0))} 100`}
     stroke-dashoffset=${-at*100} transform="rotate(-90 60 60)"></circle>`;at+=x;return arc;})}`:svg`<circle class="arc" cx="60" cy="60" r="50"></circle>`}</svg>
-   <span>${ring?html`<b>${ring[0]}</b><small>${ring[1]}</small>`:html`<svg class="coche" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`}</span></span>`;
+   <span>${s?html`<b>${s.n}</b><small>${s.unit}</small>`:html`<svg class="coche" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`}</span></span>`;
  }
- private _clock(v:View,crest=false):TemplateResult|undefined{
+ /** Whether the clock has an hour to draw, today or yesterday. */
+ private _timed(v:View){return [v.heures?.aujourdhui,v.heures?.hier].some(day=>day?.some(h=>h.achat!=null));}
+ /** `advice`: the advice of the top of the card, when the clock is in it; it takes the place of the clock's own phrase. */
+ private _clock(v:View,advice?:TemplateResult):TemplateResult|undefined{
   const today=v.heures?.aujourdhui??[],yday=v.heures?.hier??[],known=today.some(h=>h.achat!=null);
   const hours=known?today:yday;
   if(!hours.some(h=>h.achat!=null))return undefined;
@@ -534,9 +559,9 @@ class HestiaEnergyCard extends LitElement {
   const line=live&&b?(b.pourquoi||this._periodSay(v)):known?'':'Le compteur envoie chaque journée le lendemain.';
   const label=`${known?'Aujourd\'hui':cap(dayName(y?.jour))} heure par heure : ${kwh(bought)} kWh achetés au réseau${sunKwh!=null&&sunKwh>=.05?`, ${kwh(sunKwh)} kWh de soleil`:''}.`;
   const tick=(h:number,t:string,anchor:string,dy=4)=>{const [x,yy]=xy(h,R+L+16).split(' ');return svg`<text x=${x} y=${Number(yy)+dy} text-anchor=${anchor}>${t}</text>`;};
-  return html`<div class="clock" data-level=${live&&b?LEVEL[b.couleur]??'ok':'ok'}>
+  return html`<div class="clock" data-level=${live&&b?LEVEL[b.couleur]??'ok':'ok'}>${advice??nothing}
    <svg class="dial" viewBox="0 0 340 340" role="group" aria-label=${label} @pointerleave=${()=>set()}>
-    <circle class="plateau" cx="170" cy="170" r="168"></circle><circle class="ring" cx="170" cy="170" r=${R}></circle>
+    <circle class="ring" cx="170" cy="170" r=${R}></circle>
     <g class=${`bars${pick!=null?' picking':''}`}>${bars}</g>
     ${tick(0,'0 h','middle',0)}${tick(6,'6 h','end')}${tick(12,'12 h','middle',7)}${tick(18,'18 h','start')}
     ${known?svg`<path class="hand" d=${`M${xy(at,R-6)} L${xy(at,R+L+6)}`}></path>
@@ -547,7 +572,7 @@ class HestiaEnergyCard extends LitElement {
     <g class="hits">${hits}</g>
    </svg>
    <div class="ct">
-    ${this._show('phrase')&&!(crest&&live&&b)?html`${live&&b?html`<p class="nw-label">En ce moment</p>`:nothing}
+    ${this._show('phrase')&&!advice?html`${live&&b?html`<p class="nw-label">En ce moment</p>`:nothing}
     <p class="ctt">${title}</p>${line?html`<p class="ans-w">${line}</p>`:nothing}`:nothing}
     ${tempo&&this._show('tempo')?html`<div class="cstats"><div class="cstat" style="--c:var(${tempo[3]})"><span>${tempo[0]}</span><b>${tempo[1]}</b><small>${tempo[2]}</small></div></div>`:nothing}
     ${this._show('tuiles')?this._todayTiles(v):nothing}
@@ -727,10 +752,9 @@ class HestiaEnergyCard extends LitElement {
  /** The 24-hour clock alone, with its sentence, its figures and today's tiles. */
  private _clockCard(v:View){
   const now=new Date(),when=this._config.date===false?'':clock(now);
-  const crest=this._crest(v,this._name(),when);
-  const dial=this._clock(v,!!crest);
+  const crest=this._crest(v,this._name(),when,{clock:true});
   return html`<ha-card>${crest??html`<div class="head"><div style="min-width:0"><div class="nw-label">Énergie</div><div class="nw-title">${this._name()}</div></div>${when?html`<div class="when">${when}</div>`:nothing}</div>`}
-   ${dial??html`<p class="say">L’horloge se dessine dès la première heure mesurée.</p>`}</ha-card>`;
+   ${this._timed(v)?crest?nothing:this._clock(v):html`<p class="say">L’horloge se dessine dès la première heure mesurée.</p>`}</ha-card>`;
  }
  /** One line (card: mini): the home's circle, the moment in words, the values chosen, in their order. */
  private _mini(v:View){
