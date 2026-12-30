@@ -15,7 +15,7 @@
 
 Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
 
-> Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Certains cas n’ont pas encore pu être vérifiés : voir [les limites](#limites).
+> Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Ce qu’elle ne fait pas encore : voir [les limites](#limites).
 
 ![Hestia Énergie — l’électricité de la maison, expliquée en euros : la carte complète, avec l’horloge de la journée et son conseil « Lancez une machine », entre les conseils notés et la veille de nuit](docs/images/hestia-energy-banner.png)
 
@@ -142,16 +142,11 @@ Les valeurs des entités (Conseil, Période…) restent en français, pour que v
 
 Hestia Énergie conseille. Elle n’allume, n’éteint et ne règle rien : même pour le chauffe-eau, c’est votre automatisation qui commande la prise.
 
-Pas encore vérifié sur une vraie maison :
+À savoir :
 
-- **Le chauffe-eau piloté** : il démarre en Simulation, pour regarder ses plans avant de lui confier la prise.
-- **Tempo** : les couleurs et leurs prix sont comptés, mais aucune maison en Tempo n’a encore servi d’essai.
-- **Le gaz** : compté comme l’électricité, quantités, euros et abonnement, d’après les compteurs de la page Énergie. Aucune maison au gaz n’a encore servi d’essai. La part qui chauffe la maison est dite par Hestia Chauffage.
 - **Bois, fioul** : pas encore comptés. Le poêle à granulés l’est par Hestia Chauffage, qui lit Suivi Stock Pellet.
-- **Pompe à chaleur** : sa consommation est comptée avec le reste de l’électricité, mais aucune maison équipée n’a encore servi d’essai.
-
-À savoir aussi :
-
+- **Le gaz** est compté en entier. La part qui chauffe la maison est dite par Hestia Chauffage.
+- **La pompe à chaleur** est comptée avec le reste de l’électricité.
 - **Le conseil « Passez en option Base »** se décide sur les 7 derniers jours connus heure par heure (HA Linky n’en garde pas plus). Prenez-le comme une piste et comparez avec votre facture avant de changer de contrat.
 - **Avec un Linky seul**, Énergie voit la maison le lendemain, jamais en direct : pas de geste « en ce moment ».
 - **Avec une batterie virtuelle**, le coût du jour et le Bilan comptent encore les achats au prix normal ; ce qu’elle fait économiser est sur sa carte.
