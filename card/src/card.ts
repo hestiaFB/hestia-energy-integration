@@ -28,7 +28,7 @@ type Direct={achat_w:number|null;revente_w:number|null;soleil_w:number|null;mais
  chauffage?:{pieces:{nom:string;w:number|null}[];w:number|null;euros_de_l_heure:number|null;sans_puissance:string[];poele:boolean}|null};
 type View={pret:boolean;palier:number;equipement:{direct?:boolean;soleil?:boolean;appareils?:boolean};direct?:Direct;
  batterie_virtuelle?:VBat|null;
- jour?:Period;hier?:Period;mois?:Period;mois_an_dernier?:Period;projection:number|null;
+ jour?:Period;hier?:Period;mois?:Period;mois_an_dernier?:Period;projection:number|null;jour_facture?:number;
  jusqu_ici?:{euros:number|null;kwh:number;hier_euros:number|null;hier_kwh:number;jusqu_a:string}|null;
  dernier_jour?:(Period&{jour:string})|null;
  pistes?:Piste[];economies?:Record<Span,Coach|null>|null;
@@ -710,8 +710,10 @@ class HestiaEnergyCard extends LitElement {
   const m=v.mois;
   if(!m)return undefined;
   const now=new Date(),value=m.euros??m.euros_energie,ly=v.mois_an_dernier,p=end?v.projection:null;
-  const lastSay=last&&ly?.euros!=null?` L'an dernier, ${MONTHS[now.getMonth()]} avait coûté ${eur(ly.euros)} €.`:'';
-  return [`depuis le 1er ${MONTHS[now.getMonth()]}`,html`<div class="big"><b>${value!=null?`${bill(value)} €`:`${kwh(m.kwh_achetes)} kWh`}</b><span>${value==null?'achetés au réseau':m.euros!=null?'abonnement compris':'sans l\'abonnement'}</span></div>
+  // From the bill's day (issue 49): « depuis le 12 décembre ».
+  const bd=v.jour_facture??1,since=bd>1&&m.debut?`depuis le ${dayOf(m.debut.slice(0,10))} ${MONTHS[noon(m.debut.slice(0,10)).getMonth()]}`:`depuis le 1er ${MONTHS[now.getMonth()]}`;
+  const lastSay=last&&ly?.euros!=null?(bd>1?` Un an plus tôt, la même période avait coûté ${eur(ly.euros)} €.`:` L'an dernier, ${MONTHS[now.getMonth()]} avait coûté ${eur(ly.euros)} €.`):'';
+  return [since,html`<div class="big"><b>${value!=null?`${bill(value)} €`:`${kwh(m.kwh_achetes)} kWh`}</b><span>${value==null?'achetés au réseau':m.euros!=null?'abonnement compris':'sans l\'abonnement'}</span></div>
    ${p!=null?html`<p class="say">Au même rythme, <b>environ ${eur(p)} €</b> à la fin du mois.${lastSay}</p>
     <div><div class="track" style="--c:var(--nw-ok)"><i style="width:${Math.min(100,(value??0)/p*100)}%"></i></div>
      <div class="track-l"><span>déjà <b>${eur(value)} €</b></span><span>fin du mois <b>${eur(p)} €</b></span></div></div>`

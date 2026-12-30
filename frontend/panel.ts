@@ -22,7 +22,7 @@ type Device={id:string;stat:string;nom:string;sans_nom:boolean;groupe:string;gro
  mesure_par:string|null;integration:string|null;piece:string|null;nom_compteur:string;nom_puissance:string|null;w_direct:number|null};
 type Ext={id:string;groupe:string;nom:string;usage:string;sans:string;lien:string|null;installee:boolean;utilisee:boolean;ou:string[];
  probleme?:{titre:string;texte:string}|null;lieu?:string|null;lieu_nom?:string|null;lieux?:{id:string;nom:string}[]};
-type Hub={pret:boolean;soleil:boolean;direct:boolean;vide:boolean;a_regler:Todo[];a_ameliorer:Todo[];veille:{w:number;euros_par_an:number|null}|null;
+type Hub={jour_facture?:number;pret:boolean;soleil:boolean;direct:boolean;vide:boolean;a_regler:Todo[];a_ameliorer:Todo[];veille:{w:number;euros_par_an:number|null}|null;
  mois:Period|null;projection:number|null;mois_an_dernier:Period|null;douze_mois:{euros:number|null;du:string;au:string;soleil_couvre:number|null;revendu_euros:number|null}|null;
  bilans:{id:string;titre:string;texte:string;euros:number|null;kwh:number}[];chauffage:{etat:string}|null;
  eau:{mois_l:number;mois_euros:number|null}|null;gaz?:Gas|null;sources:Source[];appareils:{liste:Device[];mois:string|null;part:number|null};extensions:Ext[];groupes:[string,string][];
@@ -523,7 +523,7 @@ export class HestiaEnergySetup extends LitElement {
     ...(sensor?[]:[
      listRow({label:'Niveau sur la dernière facture',control:true,sub:'Énergie repart de ce chiffre : la revente le remplit, les achats le vident.',value:num('vbat_kwh','kWh',1,'Niveau sur la dernière facture')}),
      listRow({label:'Date de cette facture',control:true,value:textIn('day','Date de la facture',String(this.val('vbat_date')??''),v=>this.set('vbat_date',v||null))})]),
-    listRow({label:'Début du mois de la facture',control:true,sub:'Le jour où commence chaque mois de votre facture : les mois de la carte vont alors du 12 au 11, par exemple.',
+    listRow({label:'Début du mois de la facture',control:true,sub:'Si la batterie a une autre date que la facture d’électricité (Votre contrat). Vide : la même.',
      value:html`<span class="nk-unit">le</span><input type="number" step="1" min="1" max="28" aria-label="Jour du début du mois de la facture" placeholder="1"
       .value=${this.val('vbat_jour')!=null?String(this.val('vbat_jour')):''} @change=${(e:Event)=>{const i=e.target as HTMLInputElement,v=Math.round(Number(i.value));
        this.set('vbat_jour',i.value===''||v<=1?null:Math.min(28,v));}}>`}),
@@ -560,6 +560,10 @@ export class HestiaEnergySetup extends LitElement {
       value:html`${segmented('Le week-end et les jours fériés',[['pareil','Comme en semaine'],['tout','Toute la journée']],wk as 'pareil'|'tout',v=>this.set('offpeak_weekend',v===f.offpeak_weekend?.valeur?null:v))}${this.tag('offpeak_weekend',f.offpeak_weekend?.source)}`})]),
     listRow({label:'Puissance souscrite',control:true,sub:'Sur votre facture : « puissance souscrite ».',value:html`<select aria-label="Puissance souscrite" @change=${(e:Event)=>{const v=Number((e.target as HTMLSelectElement).value);this.set('kva',v===f.kva.valeur?null:v);}}>
       ${[3,6,9,12,15,18,24,30,36].map(v=>html`<option value=${v} ?selected=${kva===v}>${v} kVA</option>`)}</select>${this.tag('kva',f.kva.source)}`}),
+    listRow({label:'Début du mois de la facture',control:true,sub:'Le jour où commence chaque mois de votre facture d’électricité. Avec le 12, « Ce mois-ci » et le Bilan vont du 12 au 11. Le gaz, l’eau et le chauffage restent au 1er.',
+     value:html`<span class="nk-unit">le</span><input type="number" step="1" min="1" max="28" aria-label="Jour du début du mois de la facture" placeholder=${String(this.val('vbat_jour')??1)}
+      .value=${this.val('jour_facture')!=null?String(this.val('jour_facture')):''} @change=${(e:Event)=>{const i=e.target as HTMLInputElement,v=Math.round(Number(i.value));
+       this.set('jour_facture',i.value===''||v<1?null:Math.min(28,v));}}>`}),
     listRow({label:'Prix du kWh',control:true,sub:offer==='autre'?'Les prix de votre facture.':bleuText,
      value:html`${segmented('Prix du kWh',[['bleu','Tarif Bleu d’EDF'],['autre','Une autre offre']],offer as 'bleu'|'autre',v=>this.set('offer',v))}`}),
     ...(offer!=='autre'?[]:opt==='base'?[priceIn('price_base',page.base??bleu.base,'Prix du kWh')]:opt==='hphc'?[priceIn('price_hp',page.hp??bleu.hp,'Heures pleines'),priceIn('price_hc',page.hc??bleu.hc,'Heures creuses')]:[]),
@@ -626,18 +630,22 @@ export class HestiaEnergySetup extends LitElement {
  /* ── Bilan (H9) ── */
  private reviewPage(h:Hub){
   const ms=this.months,m=h.mois,last=h.mois_an_dernier,month=MONTHS[new Date().getMonth()];
+  // The electricity's month from the bill's day (issue 49): « depuis le 12 décembre », « d'ici le 11 janvier ».
+  const D=h.jour_facture??1,from=m?.debut?new Date(m.debut):null,to=m?.debut?new Date(from!.getFullYear(),from!.getMonth()+1,D-1):null;
+  const since=D>1&&from?`depuis le ${dayOf(from)}`:`depuis le 1er ${month}`,until=D>1&&to?`prévus d’ici le ${dayOf(to)}`:`prévus pour ${month}`;
   // The month so far and the latest reports (on the overview until 20 Nov. 2026, which became technical).
-  const lastYear=last?.euros!=null?`${eur(last.euros)} en ${month} ${new Date().getFullYear()-1}`:null;
+  const lastYear=last?.euros!=null?(D>1?`${eur(last.euros)} un an plus tôt`:`${eur(last.euros)} en ${month} ${new Date().getFullYear()-1}`):null;
   const now=h.vide?nothing:html`<div class="stats">
-    <div class="stat"><b>${eur(m?.euros)}</b><span>depuis le 1er ${month}</span></div>
-    <div class="stat"><b>${h.projection!=null?'≈ '+eur(h.projection):'—'}</b><span>prévus pour ${month}</span>${lastYear?html`<small>${lastYear}</small>`:nothing}</div>
+    <div class="stat"><b>${eur(m?.euros)}</b><span>${since}</span></div>
+    <div class="stat"><b>${h.projection!=null?'≈ '+eur(h.projection):'—'}</b><span>${until}</span>${lastYear?html`<small>${lastYear}</small>`:nothing}</div>
     ${h.soleil?html`<div class="stat"><b>${m?.soleil_couvre!=null?m.soleil_couvre+' %':'—'}</b><span>du courant vient du soleil</span></div>`
      :html`<div class="stat"><b>${eur(h.douze_mois?.euros)}</b><span>sur les 12 derniers mois</span></div>`}</div>
    ${h.bilans.length?listSection('Les derniers bilans',h.bilans.map(r=>listRow({label:this.reviewName(r),value:html`<span class="money">${eur(r.euros)}</span>`,sub:r.texte})),
      {more:h.notifie?undefined:html`<button class="linkbtn" @click=${()=>this.go('reglages')}>Les recevoir chaque matin</button>`}):nothing}`;
   if(!ms||!ms.length)return html`${this.head('Bilan',{lead:'Calcul des 12 derniers mois…'})}${now}`;
   const known=ms.filter(p=>p.euros!=null),total=known.reduce((a,p)=>a+(p.euros??0),0),max=Math.max(1,...known.map(p=>p.euros??0));
-  const resale=ms.reduce((a,p)=>a+(p.revendu_euros??0),0),label=(p:Period)=>{const d=new Date(p.debut);return `${cap(MONTHS[d.getMonth()])} ${d.getFullYear()}`;};
+  const resale=ms.reduce((a,p)=>a+(p.revendu_euros??0),0),label=(p:Period)=>{const d=new Date(p.debut);
+   return D>1?`Du ${dayOf(d)} au ${dayOf(new Date(d.getFullYear(),d.getMonth()+1,D-1))} ${new Date(d.getFullYear(),d.getMonth()+1,D-1).getFullYear()}`:`${cap(MONTHS[d.getMonth()])} ${d.getFullYear()}`;};
   const first=label(ms[0]).toLowerCase(),final=label(ms[ms.length-1]).toLowerCase();
   const water=h.eau,g=h.gaz,sun=h.douze_mois?.soleil_couvre;
   const hc=h.cout_chauffage?.mois;
