@@ -1,3 +1,17 @@
+## 1.4.2 — Moins de réglages, et à quoi ils servent
+
+### 🚀 Nouveautés
+- Chaque réglage dit à quoi il sert (#PR)
+- « Le poêle brûle » n'est plus demandé quand Ma maison le dit (#PR)
+- Un seul « Début du mois de la facture », dans Votre contrat ; un autre jour déjà choisi pour la batterie virtuelle est gardé (#PR)
+- Page Chauffe-eau plus courte tant qu'aucun chauffe-eau n'est trouvé, et sans la partie « Le soleil » sans panneaux (#PR)
+- Plus d'interrupteur pour Hestia Confort, qui ne lit encore rien dans Énergie (#PR)
+- Ma maison dit à quoi sert chaque réponse (#80)
+
+### 🐛 Corrections
+- « Le mois : le 1er » affiché dans les notifications alors que le bilan part le jour de la facture (#PR)
+- Mauvais numéro de version dans « À propos » (#PR)
+
 ## 1.4.1 — Une vraie page pour chaque extension
 
 ### 🚀 Nouveautés

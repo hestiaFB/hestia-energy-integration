@@ -29,7 +29,7 @@ Sans sonde, le pourcentage n’est qu’une estimation. Le seul repère sûr : *
 3. **Le filet : pas de plein depuis 24 heures.** La chauffe des heures creuses va **jusqu’à la coupure du thermostat**, quel que soit le pourcentage estimé. Une chauffe au soleil arrêtée par les nuages ne compte pas. « Chauffe du jour en heures creuses, jusqu’à la coupure du thermostat (au plus tard 6 h). »
 4. **L’eau chaude d’abord.** Si l’estimation passe sous le minimum (30 % par défaut) avant le prochain moment bon marché, il chauffe tout de suite, même au prix fort. Le pourcentage se recale au plein suivant.
 
-Les trois réglages du soleil (60 %, 10 minutes, 15 minutes) se changent dans la page Chauffe-eau, partie « Le soleil ».
+Les trois réglages du soleil (60 %, 10 minutes, 15 minutes) se changent dans la page Chauffe-eau, partie « Le soleil » (visible avec des panneaux).
 
 Pour chaque quart d’heure, Hestia connaît aussi :
 
