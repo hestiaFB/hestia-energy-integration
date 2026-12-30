@@ -18,7 +18,7 @@ RUBRIQUES = ("soleil", "chauffage", "eau", "contrat", "appareils", "veille", "po
 VIEW_VERSION = 1
 # What the cards read (card/src/card.ts): the reports' findings, the sources, the extensions and the hub's figures stay
 # out of their view (33 kB → about 10 kB; audit of 9 Nov. 2026).
-CARD_KEYS = ("pret", "palier", "equipement", "direct", "jour", "hier", "mois", "mois_an_dernier", "projection", "jusqu_ici",
+CARD_KEYS = ("pret", "palier", "equipement", "direct", "jour", "hier", "mois", "mois_an_dernier", "projection", "jour_facture", "jusqu_ici",
              "dernier_jour", "pistes", "veille", "veille_historique", "heures_creuses", "contrat", "heures", "eau",
              "chauffage", "panneaux", "soleil_jour", "appareils_jour", "pointe", "usage", "chauffe_eau", "cout_chauffage", "gaz", "economies", "etiquette", "aujourdhui", "batterie_virtuelle")
 
@@ -145,7 +145,7 @@ async def ws_periods(hass, connection, msg):
     if msg["pas"] == "jour" and (end - start).days > 400:
         connection.send_error(msg["id"], "invalid", "Jour par jour : une année au plus.")
         return
-    rows = await hass.async_add_executor_job(report.periods, c.home, c.contract, c.table, start, end, msg["pas"])
+    rows = await hass.async_add_executor_job(report.periods, c.home, c.contract, c.table, start, end, msg["pas"], c.bill_day)
     connection.send_result(msg["id"], {"pas": msg["pas"], "periodes": [p.as_dict() for p in rows]})
 
 
@@ -208,6 +208,7 @@ SETTINGS = vol.Schema({
     vol.Optional("vbat_kwh"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
     vol.Optional("vbat_date"): vol.Any(None, vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}$"))),
     vol.Optional("vbat_price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=1))),
+    vol.Optional("jour_facture"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=28))),
     vol.Optional("vbat_jour"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=28))),
     vol.Optional("vbat_sensor"): vol.Any(None, vol.All(str, vol.Match(r"^(sensor|input_number)\.[a-z0-9_]+$"))),
     # the Hestia Weather place (its entry id) that gives the cold; None: the only one, or the first
@@ -240,7 +241,7 @@ KEYS = ("kva", "margin", "export_price", "option", "notify_service", "notify_hou
         "price_hc", "price_base", "subscription", "water_price", "stove_fuel", "notify_day", "notify_week", "notify_month",
         "notify_leak", "notify_forgot", "groups", "extensions", "weather_place", "chauffe_eau",
         "battery_soc", "battery_kwh", "gas_price", "gas_subscription", "gas_kwh_m3",
-        "vbat_provider", "vbat_kwh", "vbat_date", "vbat_price", "vbat_sensor", "vbat_jour")
+        "vbat_provider", "vbat_kwh", "vbat_date", "vbat_price", "vbat_sensor", "vbat_jour", "jour_facture")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hestia_energy/settings"})

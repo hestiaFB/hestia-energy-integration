@@ -1,8 +1,8 @@
-## 1.4.0b1 — Les heures creuses d'été
+## 1.4.0 — Les heures creuses d'été et le mois de la facture
 
 ### 🚀 Nouveautés
-- Des heures creuses différentes du 1er avril au 31 octobre, à régler dans Réglages › Votre contrat (« D'autres heures l'été ») ; sans elles, les mêmes heures toute l'année (#77, issue 66)
-- Le prix de chaque heure, les bilans, les conseils et le chauffe-eau suivent les heures de la saison (#77)
+- Des heures creuses différentes du 1er avril au 31 octobre (Réglages › Votre contrat, « D'autres heures l'été ») ; prix, bilans, conseils et chauffe-eau suivent la saison (#77, issue 66)
+- « Début du mois de la facture » : avec le 12, « Ce mois-ci », la fin du mois prévue, l'an dernier et le Bilan vont du 12 au 11 ; le gaz, l'eau et le chauffage restent au 1er (#78, issue 49)
 
 ## 1.3.2 — Un seul cercle en haut des cartes
 

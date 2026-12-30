@@ -569,7 +569,7 @@ def build(hass, c) -> dict:
         "vide": c.page is None or c.page.empty,
         "a_regler": todos(hass, c), "a_ameliorer": better(hass, c, devices["liste"]),
         "veille": None if not d.get("veille") else {k: d["veille"].get(k) for k in ("w", "euros_par_an")},
-        "mois": d.get("mois"), "projection": d.get("projection"), "mois_an_dernier": d.get("mois_an_dernier"),
+        "mois": d.get("mois"), "projection": d.get("projection"), "mois_an_dernier": d.get("mois_an_dernier"), "jour_facture": d.get("jour_facture") or 1,
         "douze_mois": d.get("douze_mois"), "bilans": d.get("bilans") or [],
         # « Ma maison » (1.1.0b1): the year per person and per m², the water heater's share, and the hot water said.
         "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)),

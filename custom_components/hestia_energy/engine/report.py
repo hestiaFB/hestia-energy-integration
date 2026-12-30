@@ -97,25 +97,45 @@ def day(home: Home, contract: Contract, table: dict, when: date) -> Period:
     return period(home, contract, table, start, end)
 
 
-def month(home: Home, contract: Contract, table: dict, year: int, number: int, until: datetime | None = None) -> Period:
-    start = datetime(year, number, 1, tzinfo=home.tz)
-    end = datetime(year + number // 12, number % 12 + 1, 1, tzinfo=home.tz)
+def bill_start(today: date, bill_day: int = 1) -> date:
+    """The first day of the bill's month that holds `today`: the 1st by default, the 12th for a bill from the 12th to
+    the 11th (issue 49, 1.4.0b2)."""
+    if today.day >= bill_day:
+        return today.replace(day=bill_day)
+    return (today.replace(day=1) - timedelta(days=1)).replace(day=bill_day)
+
+
+def bill_after(start: date) -> date:
+    """The first day of the bill's month after the one starting on `start` (same day of the month)."""
+    return date(start.year + start.month // 12, start.month % 12 + 1, start.day)
+
+
+def month(home: Home, contract: Contract, table: dict, year: int, number: int, until: datetime | None = None,
+          bill_day: int = 1) -> Period:
+    """The month `number` of `year`: from its 1st, or from its `bill_day` to the day before in the next one."""
+    first = date(year, number, bill_day)
+    start = datetime.combine(first, datetime.min.time(), home.tz)
+    end = datetime.combine(bill_after(first), datetime.min.time(), home.tz)
     return period(home, contract, table, start, min(end, until) if until else end)
 
 
-def projection(so_far: Period, now: datetime) -> float | None:
-    """« Au rythme actuel, le mois finira à {euros} € » (5.6): the month so far, stretched to its last day."""
+def projection(so_far: Period, now: datetime, days: int | None = None) -> float | None:
+    """« Au rythme actuel, le mois finira à {euros} € » (5.6): the month so far, stretched to its last day (`days`
+    long: a bill's month from the 12th; else the calendar month)."""
     if so_far.eur is None:
         return None
     local = now.astimezone(so_far.start.tzinfo)
     elapsed = (now - so_far.start).total_seconds() / 86400
     if elapsed < 3:
         return None
-    return so_far.eur * monthrange(local.year, local.month)[1] / elapsed
+    return so_far.eur * (days or monthrange(local.year, local.month)[1]) / elapsed
 
 
-def periods(home: Home, contract: Contract, table: dict, start: date, end: date, step: str) -> list[Period]:
-    """Day, week, month or year reports between two dates (`hestia_energy/periods`)."""
+def periods(home: Home, contract: Contract, table: dict, start: date, end: date, step: str, bill_day: int = 1) -> list[Period]:
+    """Day, week, month or year reports between two dates (`hestia_energy/periods`). The months from the bill's day
+    (issue 49): the first one starts on the bill's day on or before `start`."""
+    if step == "mois" and bill_day > 1:
+        start = bill_start(start, bill_day)
     out, cursor = [], start
     while cursor <= end:
         if step == "jour":
@@ -123,7 +143,7 @@ def periods(home: Home, contract: Contract, table: dict, start: date, end: date,
         elif step == "semaine":
             following = cursor + timedelta(days=7 - cursor.weekday())
         elif step == "mois":
-            following = date(cursor.year + cursor.month // 12, cursor.month % 12 + 1, 1)
+            following = bill_after(cursor) if bill_day > 1 else date(cursor.year + cursor.month // 12, cursor.month % 12 + 1, 1)
         else:
             following = date(cursor.year + 1, 1, 1)
         out.append(period(home, contract, table, datetime.combine(cursor, datetime.min.time(), home.tz),
@@ -148,7 +168,7 @@ def contract_for(home: Home, kva: int | None, offpeak, prices: dict | None = Non
 _WORTH = {"hier": 0.5, "semaine": 1.0, "mois": 2.0}
 
 
-def reviews(home: Home, contract: Contract, table: dict, now: datetime) -> list[dict]:
+def reviews(home: Home, contract: Contract, table: dict, now: datetime, bill_day: int = 1) -> list[dict]:
     """Three short reviews in the family's words: yesterday against the same weekday a week before, last week against
     the week before it, last month against the same month a year before. Each: {id, titre, texte, euros, kwh}."""
     from . import phrases
@@ -156,8 +176,9 @@ def reviews(home: Home, contract: Contract, table: dict, now: datetime) -> list[
     today = now.astimezone(tz).date()
     yesterday = today - timedelta(days=1)
     monday = today - timedelta(days=today.weekday())
-    first = today.replace(day=1)
-    last_month = (first - timedelta(days=1)).replace(day=1)
+    # The last whole month of the bill (issue 49): from the 12th to the 11th with a bill from the 12th.
+    first = bill_start(today, bill_day)
+    last_month = bill_start(first - timedelta(days=1), bill_day)
 
     def span(a: date, b: date) -> Period:
         return period(home, contract, table, tariff.day_bounds(a, tz)[0], tariff.day_bounds(b, tz)[0])

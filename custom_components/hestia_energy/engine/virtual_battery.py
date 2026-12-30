@@ -41,7 +41,7 @@ class Setting:
         except ValueError:
             on = None
         try:
-            day = min(28, max(1, int(settings.get("vbat_jour") or 1)))
+            day = min(28, max(1, int(settings.get("vbat_jour") or settings.get("jour_facture") or 1)))
         except (TypeError, ValueError):
             day = 1
         return cls(provider, settings.get("vbat_kwh"), on, settings.get("vbat_price"), sensor_kwh, day)

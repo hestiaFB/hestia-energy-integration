@@ -63,6 +63,9 @@ DEFAULTS = {"kva": None, "option": None, "margin": 0.1, "watched": {"seche_servi
             "vbat_provider": None, "vbat_kwh": None, "vbat_date": None, "vbat_price": None, "vbat_sensor": None,
             # 1.2.0b6: the day the bill's month starts (1 to 28; None: the 1st).
             "vbat_jour": None,
+            # 1.4.0b2 (issue 49): the day the bill's month starts, for the electricity (1 to 28; None: the 1st, or the
+            # virtual battery's day if one was given).
+            "jour_facture": None,
             # What a stove declared as gas in the Energy page burns: « pellets », « gas », or None (not said yet).
             "stove_fuel": None,
             # The Hestia Weather place that gives the cold of each day (its entry id); None: the only one, or the first.
@@ -303,7 +306,7 @@ class EnergyCoordinator:
             return
         wanted = ({"hier"} if self.settings.get("notify_day", True) else set()) \
             | ({"semaine"} if local.weekday() == 0 and self.settings.get("notify_week", True) else set()) \
-            | ({"mois"} if local.day == 1 and self.settings.get("notify_month", True) else set())
+            | ({"mois"} if local.day == self.bill_day and self.settings.get("notify_month", True) else set())
         reviews = [r for r in self.data.get("bilans") or [] if r["id"] in wanted]
         if not reviews:
             return
@@ -706,7 +709,11 @@ class EnergyCoordinator:
         # The month up to the last hour known (HA Linky: the day before): its forecast is not stretched over days not
         # sent yet (found on a Linky-only home, 9 Nov. 2026: « 80 € prévus » for a month heading to 120 €).
         known = report.known_until(home)
-        month = report.month(home, self.contract, self.table, local.year, local.month, min(now, known) if known else now)
+        # The bill's month (issue 49): from the 12th to the 11th with a bill from the 12th.
+        bill_day = self.bill_day
+        first = report.bill_start(local.date(), bill_day)
+        bill_days = (report.bill_after(first) - first).days
+        month = report.month(home, self.contract, self.table, first.year, first.month, min(now, known) if known else now, bill_day)
         # Seven nights hour by hour are enough (HA Linky keeps its last week so): the same figure as the advice « à froid ».
         standby = baseline.standby(home)   # the heating measured left out (issue 40)
         base = baseline.baseload(standby, self.tz, min_nights=daily.MIN_NIGHTS) if standby else None
@@ -743,10 +750,11 @@ class EnergyCoordinator:
             "extensions": dict(self.extras), "marge": self.settings["margin"],
             "jour": today.as_dict(), "hier": yesterday.as_dict(), "mois": month.as_dict(),
             # The same month a year ago, whole (2.2): its euros may be unknown (tariffs not in the table), its kWh not.
-            "mois_an_dernier": report.month(home, self.contract, self.table, local.year - 1, local.month).as_dict(),
-            "projection": report.projection(month, min(now, known) if known else now),
+            "mois_an_dernier": report.month(home, self.contract, self.table, first.year - 1, first.month, None, bill_day).as_dict(),
+            "projection": report.projection(month, min(now, known) if known else now, bill_days),
+            "jour_facture": bill_day,
             "chauffage": heat,
-            "bilans": report.reviews(home, self.contract, self.table, now),
+            "bilans": report.reviews(home, self.contract, self.table, now, bill_day),
             "jusqu_ici": report.so_far(home, self.contract, self.table, now),
             # The latest whole day (HA Linky sends yesterday the next day): what the tile shows without live data.
             "dernier_jour": report.last_whole_day(home, self.contract, self.table, now),
@@ -787,8 +795,8 @@ class EnergyCoordinator:
             # Advice « à froid » (engine/daily.py): habits and contract, with the euros a year at stake.
             "pistes": _with_devices(
                 daily.advices(home, self.contract, self.table, now, self.cold, self.weather_cold == "oui", price,
-                              report.month(home, self.contract, self.table, local.year - 1, local.month),
-                              report.projection(month, min(now, known) if known else now)),
+                              report.month(home, self.contract, self.table, first.year - 1, first.month, None, bill_day),
+                              report.projection(month, min(now, known) if known else now, bill_days)),
                 # Driven by Hestia, the water heater has no « Programmez-le à… » any more: the plan does it.
                 [a for a in habits.advices(self._usage, self.contract, bool(self.level and self.level.sun))
                  if not (driven and a["id"] == "chauffe_eau_heures")]),
@@ -1101,6 +1109,14 @@ class EnergyCoordinator:
         (it counts today's every 10 minutes). None without Hestia Heating 1.1 or later."""
         self._heating_cost_at = now
         self.data["cout_chauffage"] = heating_month_cost(self.hass, now.astimezone(self.tz).date())
+
+    @property
+    def bill_day(self) -> int:
+        """The day the electricity's bill month starts (issue 49): the household's, else the virtual battery's, else the 1st."""
+        try:
+            return min(28, max(1, int(self.settings.get("jour_facture") or self.settings.get("vbat_jour") or 1)))
+        except (TypeError, ValueError):
+            return 1
 
     @callback
     def _update_live(self) -> None:
