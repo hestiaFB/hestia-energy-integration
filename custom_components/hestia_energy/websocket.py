@@ -191,6 +191,7 @@ SETTINGS = vol.Schema({
     vol.Optional("notify_hour"): vol.All(vol.Coerce(int), vol.Range(min=0, max=23)),
     # one or more ranges « 00:14-08:19, 12:00-14:00 »; None: those read on the meters
     vol.Optional("offpeak"): vol.Any(None, vol.All(str, vol.Length(max=120), vol.Match(r"^\s*\d{1,2}[:h]\d{2}\s*-\s*\d{1,2}[:h]\d{2}(\s*,\s*\d{1,2}[:h]\d{2}\s*-\s*\d{1,2}[:h]\d{2})*\s*$"), _real_hours)),
+    vol.Optional("offpeak_summer"): vol.Any(None, vol.All(str, vol.Length(max=120), vol.Match(r"^\s*\d{1,2}[:h]\d{2}\s*-\s*\d{1,2}[:h]\d{2}(\s*,\s*\d{1,2}[:h]\d{2}\s*-\s*\d{1,2}[:h]\d{2})*\s*$"), _real_hours)),
     # weekends and public holidays: « tout » off-peak all day, « pareil » the same hours; None: what the meters show
     vol.Optional("offpeak_weekend"): vol.Any(None, vol.In(("tout", "pareil"))),
     vol.Optional("offer"): vol.Any(None, vol.In(("bleu", "autre"))),
@@ -235,7 +236,7 @@ SETTINGS = vol.Schema({
         vol.Optional("soleil_arret_min"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),
     }),
 })
-KEYS = ("kva", "margin", "export_price", "option", "notify_service", "notify_hour", "offpeak", "offpeak_weekend", "offer", "price_hp",
+KEYS = ("kva", "margin", "export_price", "option", "notify_service", "notify_hour", "offpeak", "offpeak_weekend", "offpeak_summer", "offer", "price_hp",
         "price_hc", "price_base", "subscription", "water_price", "stove_fuel", "notify_day", "notify_week", "notify_month",
         "notify_leak", "notify_forgot", "groups", "extensions", "weather_place", "chauffe_eau",
         "battery_soc", "battery_kwh", "gas_price", "gas_subscription", "gas_kwh_m3",
