@@ -1,3 +1,12 @@
+## 1.4.1 — Une vraie page pour chaque extension
+
+### 🚀 Nouveautés
+- Une page par extension : ce qu'elle est, sa version chez vous, ce qu'Énergie y lit, ce qu'Énergie n'y fait jamais, une astuce et les liens (#79)
+- Hestia Chauffage dans la liste des extensions, avec son interrupteur (#79)
+
+### 🐛 Corrections
+- Hestia Chauffage privé des prix quand Hestia Confort était coupé dans les extensions (#79)
+
 ## 1.4.0 — Les heures creuses d'été et le mois de la facture
 
 ### 🚀 Nouveautés

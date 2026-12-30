@@ -1,8 +1,10 @@
 import {LitElement,html,nothing,css,type TemplateResult} from 'lit';
 import {live} from 'lit/directives/live.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import {customElement,property,state} from 'lit/decorators.js';
 import {hubStyles,modernStyles,pageStyles,listSection,listRow,saveBar,segmented,toggle,moreRow,helpTip,aboutPage,kpis,SOCLE} from './socle/ui';
 import {normHm,normDay,frDay} from './heures';
+import {EXT_INFO,hacsLink} from './extensions-info';
 
 /* The « Énergie » tab of the Hestia-FB panel, as validated by Frank on 8 Nov. 2026 (hestia-energie/docs/maquette-hub-energie.html,
    INTERFACE.md § 5): Vue d'ensemble · Sources · Appareils · Chauffe-eau (1.0.1b1) · Réglages · Extensions · Bilan · À propos.
@@ -20,7 +22,7 @@ type Tech={historique:{du:string;jours:number}|null;capacites:{id:string;nom:str
 type Device={id:string;stat:string;nom:string;sans_nom:boolean;groupe:string;groupe_devine:string;kwh:number|null;euros:number|null;w:number|null;
  a_regler:string|null;a_regler_detail:string|null;via:string;corrige:string[];dans:string|null;puissance:string|null;
  mesure_par:string|null;integration:string|null;piece:string|null;nom_compteur:string;nom_puissance:string|null;w_direct:number|null};
-type Ext={id:string;groupe:string;nom:string;usage:string;sans:string;lien:string|null;installee:boolean;utilisee:boolean;ou:string[];
+type Ext={id:string;groupe:string;nom:string;usage:string;sans:string;lien:string|null;installee:boolean;utilisee:boolean;ou:string[];trouve?:boolean;note?:string|null;domaine?:string|null;
  probleme?:{titre:string;texte:string}|null;lieu?:string|null;lieu_nom?:string|null;lieux?:{id:string;nom:string}[]};
 type Hub={jour_facture?:number;pret:boolean;soleil:boolean;direct:boolean;vide:boolean;a_regler:Todo[];a_ameliorer:Todo[];veille:{w:number;euros_par_an:number|null}|null;
  mois:Period|null;projection:number|null;mois_an_dernier:Period|null;douze_mois:{euros:number|null;du:string;au:string;soleil_couvre:number|null;revendu_euros:number|null}|null;
@@ -152,6 +154,11 @@ export class HestiaEnergySetup extends LitElement {
   .nk-row-val input.nk-hm:not([type=checkbox]):not([type=radio]){width:116px;text-align:center;font-variant-numeric:tabular-nums}.nk-row-val input[type=number]:not([type=checkbox]):not([type=radio]){width:96px;text-align:right}
   .linkbtn{background:none;border:0;color:var(--nk-accent);cursor:pointer;padding:0;font:inherit;font-size:var(--nw-fs-text,14px);min-height:0;margin:0}
   .big{font-size:var(--nw-fs-case,21px);letter-spacing:-.02em;font-weight:650}
+  .ext-box{padding:4px 18px}
+  .ext-p{margin:12px 0;max-width:72ch;line-height:1.55}.ext-p b{font-weight:650}.ext-ok{color:var(--success-color,#2f7d4f);font-weight:650;white-space:nowrap}
+  .ext-links{display:flex;flex-wrap:wrap;gap:10px;padding:14px 18px}
+  .ext-btn{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color);font:inherit;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer}
+  .ext-btn.main{background:var(--nk-button,var(--primary-color));border-color:transparent;color:var(--nk-on-button,#fff)}
   .ext-act{display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border-radius:999px;background:var(--nk-button,var(--primary-color));color:var(--nk-on-button,#fff);font-weight:600;font-size:var(--nw-fs-small,12px);text-decoration:none;white-space:nowrap}
   .dlg{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px}
   .dlg>div{background:var(--primary-background-color,var(--nk-surface));border:1px solid var(--nk-border);border-radius:20px;padding:22px;max-width:440px;width:100%}
@@ -160,6 +167,8 @@ export class HestiaEnergySetup extends LitElement {
  @property({attribute:false}) hass?:Hass;
  @property({attribute:false}) route?:{prefix?:string;path:string};
  @property({type:Boolean}) narrow=false;
+ /** Versions of the installed extensions, read once from Home Assistant (`manifest/get`). */
+ @state() private versions:Record<string,string|null>={};
  @state() private hub?:Hub;
  @state() private settings?:Settings;
  @state() private draft:Record<string,unknown>={};
@@ -232,7 +241,7 @@ export class HestiaEnergySetup extends LitElement {
   this.show(path);
  }
  private show(path:string){history.pushState(null,'',(this.route?.prefix??'/hestia/energie')+(path?'/'+path:''));window.dispatchEvent(new CustomEvent('location-changed'));window.scrollTo(0,0);}
- private openHa(){history.pushState(null,'',HA_ENERGY);window.dispatchEvent(new CustomEvent('location-changed'));}
+ private openHa(path=HA_ENERGY){history.pushState(null,'',path);window.dispatchEvent(new CustomEvent('location-changed'));}
 
  /* ── The draft: one way to save everywhere ── */
  private stored(k:string){return this.settings?.reglages[k];}
@@ -463,7 +472,7 @@ export class HestiaEnergySetup extends LitElement {
       :`Pour une eau chaude tout de suite, ou pour que Hestia voie le ballon plein. Au plus 4 heures, puis le plan reprend.${sim?' En Simulation, rien n’est commandé.':''}`,
      value:html`<button type="button" class="ext-act" @click=${()=>void this.force(!!w.force_jusqu_a)}>${w.force_jusqu_a?'Arrêter':'Chauffer'}</button>`})]):nothing}
    ${w?.plan.length?listSection(mode==='apprentissage'||mode==='heures_creuses'?'Ce que ferait Hestia en Automatique':'Les prochaines chauffes',w.plan.map(r=>listRow({label:`${when(r.debut)} – ${hm(new Date(r.fin))}`,sub:`${cap(HEATER_SOURCE[r.source]??r.source)}, ${kwh(r.kwh)}.`,value:html`<span class="money">${eur(r.euros)}</span>`})),
-     {help:`Le plan des 36 prochaines heures, refait toutes les 5 minutes. ${w.soleil_prevu==='prevision'?'Le soleil prévu vient de la prévision de la page Énergie.':w.soleil_prevu==='nuages'?'Le soleil prévu vient des nuages annoncés par Hestia Météo et de ce que vos panneaux produisent par beau temps.':w.soleil_prevu==='habitude'?'Sans prévision, Hestia prend le soleil habituel de ces derniers jours.':''} La veille, Hestia ne compte que sur 70 % du soleil prévu.`}):nothing}
+     {help:`Le plan des 36 prochaines heures, refait toutes les 5 minutes. ${w.soleil_prevu==='prevision'?'Le soleil prévu vient de la prévision de la page Énergie.':w.soleil_prevu==='nuages'?'Le soleil prévu vient des nuages annoncés par Hestia Weather et de ce que vos panneaux produisent par beau temps.':w.soleil_prevu==='habitude'?'Sans prévision, Hestia prend le soleil habituel de ces derniers jours.':''} La veille, Hestia ne compte que sur 70 % du soleil prévu.`}):nothing}
    ${listSection('Le mode',[listRow({label:'Mode',control:true,sub:HEATER_MODES.find(m=>m[0]===mode)?.[2],
      value:segmented('Mode',HEATER_MODES.map(m=>[m[0],m[1]]) as [string,string][],mode,v=>this.setHeater('mode',v))})],
      {help:'Commencez en Simulation : regardez le plan quelques jours, puis passez en Automatique. Le bouton « Chauffe-eau : chauffer maintenant » demande une chauffe jusqu’au plein.'})}
@@ -619,22 +628,46 @@ export class HestiaEnergySetup extends LitElement {
     sub:!e.installee?'Pas installée':!this.used(e)?'Pas utilisée':e.probleme?e.probleme.titre:e.usage,level:e.installee&&this.used(e)&&e.probleme?'todo':undefined,
     value:e.installee?toggle('Utiliser '+e.nom,this.used(e),on=>this.setUsed(e,on)):nothing,go:()=>this.go('extensions/'+e.id)}))))}`;
  }
+ /** One extension's page, on the model of Hestia Chauffage's (Frank, 30 Dec. 2026): the extension itself, whether it is
+     read here and its version, why Énergie uses it, what it reads there, what it never does with it, what happens
+     without it, and its links. The texts are in extensions-info.ts; the version comes from Home Assistant. */
  private extensionPage(h:Hub,id:string){
   const e=h.extensions.find(x=>x.id===id);
   if(!e)return this.extensionsPage(h);
-  const on=this.used(e),link=e.lien??'/hacs/dashboard';
-  return html`${this.head(e.nom,{back:['extensions','Extensions'],lead:e.usage})}
+  const on=this.used(e),info=EXT_INFO[e.id],domain=e.domaine;
+  if(domain&&!(domain in this.versions)){this.versions={...this.versions,[domain]:null};
+   this.hass?.callWS<{version?:string}>({type:'manifest/get',integration:domain}).then(m=>{this.versions={...this.versions,[domain]:m?.version??null};}).catch(()=>{});}
+  const version=domain?this.versions[domain]:null;
+  // French spaces: a « : » never starts a line.
+  const fr=(t:string)=>t.replace(/ ([?!:;»])/g,'\u00a0$1').replace(/« /g,'«\u00a0');
+  // Fixed texts of extensions-info.ts, never data: their <b> may be drawn as such.
+  const para=(t:string)=>html`<p class="ext-p">${unsafeHTML(fr(t))}</p>`;
+  const box=(title:string,paras:string[])=>html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>${title}</h2></div><div class="nk-list ext-box">${paras.map(para)}</div></section>`;
+  const repo=info?.depot?`https://github.com/${info.depot}`:e.lien;
+  const install=info?.hacs&&info.depot?html`<a class="ext-btn main" href=${hacsLink(info.depot)} target="_blank" rel="noreferrer">Installer avec HACS</a>`:nothing;
+  const links=[
+   ...(domain?[html`<button type="button" class="ext-btn main" @click=${()=>this.openHa('/config/integrations/integration/'+domain)}>Ouvrir dans Home Assistant</button>`]:[]),
+   ...(repo?[html`<a class="ext-btn" href=${repo} target="_blank" rel="noreferrer">Le projet sur GitHub</a>`]:[]),
+   ...(repo?[html`<a class="ext-btn" href=${repo+'/issues'} target="_blank" rel="noreferrer">Signaler un problème</a>`]:[])];
+  return html`${this.head(e.nom,{back:['extensions','Extensions'],lead:info?(info.auteur?`${info.resume} Par ${info.auteur}.`:info.resume):e.usage})}
    ${listSection('',[e.installee?listRow({label:'Utiliser dans Énergie',control:true,sub:on?undefined:'Énergie l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Énergie',on,x=>this.setUsed(e,x))})
-    :listRow({label:'Pas installée dans Home Assistant',value:html`<a class="ext-act" href=${link} target=${e.lien?'_blank':'_self'} rel="noreferrer">${e.id==='tic'?'Voir les modules':e.lien?'Voir le projet':'Ouvrir HACS'}</a>`})])}
+    :listRow({label:'Pas installée dans Home Assistant',sub:info?.installer?fr(info.installer):(info?.hacs?'Elle s’installe par HACS. Énergie la trouve ensuite seule, sans réglage.':undefined),value:install})])}
    ${e.installee&&on&&e.probleme?listSection('À régler',[listRow({label:html`<b>${e.probleme.titre}</b>`,sub:e.probleme.texte,level:'todo'})]):nothing}
    ${e.installee&&on&&(e.lieux?.length??0)>1?listSection('Le lieu',[listRow({label:'La maison est',control:true,
-     sub:this.val<string|null>('weather_place')?'Choisi par vous.':'Pris en attendant votre choix : le premier lieu de Hestia Météo.',
-     value:html`<select aria-label="Lieu de Hestia Météo" @change=${(ev:Event)=>this.set('weather_place',(ev.target as HTMLSelectElement).value)}>
+     sub:this.val<string|null>('weather_place')?'Choisi par vous.':'Pris en attendant votre choix : le premier lieu de Hestia Weather.',
+     value:html`<select aria-label="Lieu de Hestia Weather" @change=${(ev:Event)=>this.set('weather_place',(ev.target as HTMLSelectElement).value)}>
       ${e.lieux!.map(p=>html`<option value=${p.id} ?selected=${e.lieu===p.id}>${p.nom}</option>`)}</select>`})],
-     {help:'Le froid de chaque jour vient de ce lieu de Hestia Météo. Choisissez celui de la maison chauffée.'}):nothing}
-   ${listSection('Ce qu’elle change',[
-    ...(e.installee&&e.ou.length?[listRow({label:html`<b>Avec elle</b>`,sub:`Elle sert à : ${e.ou.join(', ')}.`})]:[]),
-    listRow({label:html`<b>Sans elle</b>`,sub:e.sans})])}`;
+     {help:'Le froid de chaque jour vient de ce lieu de Hestia Weather. Choisissez celui de la maison chauffée.'}):nothing}
+   ${info?box('L’extension',info.extension):nothing}
+   ${e.installee?listSection('Chez vous',[listRow({label:version?`Installée, version ${version}`:'Installée',
+     sub:!on?'Coupée dans Énergie.':[e.note,e.ou.length&&e.trouve?`Sert à : ${e.ou.join(', ')}.`:e.trouve||e.note?'':'Installée, mais Énergie n’y trouve encore rien à lire.'].filter(Boolean).join(' '),
+     value:on&&e.trouve?html`<span class="ext-ok">✓ lue</span>`:undefined})]):nothing}
+   ${info?box(e.installee?'Pourquoi Énergie s’en sert':'Pourquoi l’installer pour Énergie',info.pourquoi):nothing}
+   ${info?listSection('Ce qu’Énergie lit',info.lit.map(([t,x])=>listRow({label:html`<b>${t}</b>`,sub:fr(x)}))):nothing}
+   ${info?listSection('Ce qu’Énergie ne fait jamais',[listRow({label:html`<b>${info.jamais[0]}</b>`,sub:fr(info.jamais[1])}),
+     ...(info.astuce?[listRow({label:html`<b>Astuce</b>`,sub:fr(info.astuce)})]:[])]):nothing}
+   ${listSection('Sans elle',[listRow({label:fr(e.sans)})])}
+   ${links.length?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>Liens</h2></div><div class="nk-list"><div class="ext-links">${links}</div></div></section>`:nothing}`;
  }
 
  /* ── Bilan (H9) ── */

@@ -53,8 +53,10 @@ class HestiaEnergyApi:
 
     @property
     def _ready(self) -> bool:
-        # Hestia Confort switched off in the hub (H8): the prices are no longer given, nothing is uninstalled.
-        return self.coordinator is not None and self.coordinator.contract is not None and self.coordinator.used("confort")
+        # Hestia Confort switched off in the hub (H8): the prices are no longer given, unless Hestia Heating, which reads
+        # them too, is there. Nothing is uninstalled.
+        return (self.coordinator is not None and self.coordinator.contract is not None
+                and (self.coordinator.used("confort") or "hestia_heating" in self.hass.config.components))
 
     def _live(self) -> dict:
         return (self.coordinator.data.get("direct") or {}) if self.coordinator else {}

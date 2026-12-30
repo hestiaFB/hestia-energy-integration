@@ -2,7 +2,7 @@
 keeps the gestures of the moment (it needs live power); these hold for weeks and are said with the euros at stake, so
 they work from palier 0 (a Linky read by HA Linky):
 
-- the unusual day: the latest whole day far above the usual one (for its cold, with Hestia Météo);
+- the unusual day: the latest whole day far above the usual one (for its cold, with Hestia Weather);
 - the contract: off-peak hours that do not pay, from the days known hour by hour (HA Linky keeps the last seven);
 - the baseload: what the home draws when everything sleeps, from those same nights;
 - the month: dearer than the same month a year before.

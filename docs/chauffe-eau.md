@@ -34,7 +34,7 @@ Les trois réglages du soleil (60 %, 10 minutes, 15 minutes) se changent dans la
 Pour chaque quart d’heure, Hestia connaît aussi :
 
 - **le prix** : heures pleines, heures creuses, base, la couleur Tempo du jour ;
-- **le soleil prévu**, seulement pour le dessin de la carte : la prévision de la page Énergie (Forecast.Solar, Solcast…), sinon les nuages annoncés par Hestia Météo, sinon le soleil habituel. Le plan ne compte jamais dessus : un soleil prévu qui ne vient pas laisserait le ballon presque vide ;
+- **le soleil prévu**, seulement pour le dessin de la carte : la prévision de la page Énergie (Forecast.Solar, Solcast…), sinon les nuages annoncés par Hestia Weather, sinon le soleil habituel. Le plan ne compte jamais dessus : un soleil prévu qui ne vient pas laisserait le ballon presque vide ;
 - **le reste de la maison** : ce qu’elle consomme d’habitude à cette heure, pour ne garder au chauffe-eau que le soleil en trop ;
 - **le disjoncteur** : jamais de chauffe qui ferait dépasser la puissance souscrite, marge comprise.
 

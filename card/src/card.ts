@@ -1193,7 +1193,7 @@ class HestiaEnergyCard extends LitElement {
   const pill:[string,string]=w.simulation?['Simulation : rien n’est commandé','--nw-watch']:w.chauffer?['Chauffe','--nw-act']:w.raison==='plein'?['Plein','--nw-benefit']
    :fullAgo!=null&&fullAgo<24?['Chauffe du jour faite','--nw-benefit']:['En attente','--nw-cold'];
   const runs=w.plan.slice(0,5);
-  const sun=w.soleil_prevu==='prevision'?'la prévision solaire de la page Énergie':w.soleil_prevu==='nuages'?'les nuages prévus par Hestia Météo':w.soleil_prevu==='habitude'?'la production habituelle des panneaux':null;
+  const sun=w.soleil_prevu==='prevision'?'la prévision solaire de la page Énergie':w.soleil_prevu==='nuages'?'les nuages prévus par Hestia Weather':w.soleil_prevu==='habitude'?'la production habituelle des panneaux':null;
   void sun;
   const plan=this._enc('Ce qui s’est passé, ce qui est prévu',html`À gauche les 24 dernières heures, à droite les 24 prochaines. Une chauffe complète par jour, jusqu’à la coupure du thermostat : au soleil s’il y en a assez, sinon au moment le moins cher.`,heaterChart(w),{id:'plan',wide:true,
    foot:w.kwh_prevus!=null?html`Prévu d'ici demain soir : <b>${kwh(w.kwh_prevus)} kWh</b>${w.cout_prevu!=null?html`, soit <b>${eur(w.cout_prevu)} €</b>`:''}.`:nothing});
