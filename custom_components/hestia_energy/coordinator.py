@@ -322,7 +322,7 @@ class EnergyCoordinator:
 
     def used(self, key: str) -> bool:
         """An extension the household did not switch off in the hub (H8): « tic », « linky », « tempo », « opendtu »,
-        « comwatt », « vt », « meteo », « confort »."""
+        « comwatt », « vt », « meteo », « chauffage », « confort »."""
         return (self.settings.get("extensions") or {}).get(key, True) is not False
 
     def _switch_off(self) -> None:
@@ -1038,6 +1038,8 @@ class EnergyCoordinator:
 
     async def _keep_pellets(self, now: datetime) -> None:
         """Each past day's pellets from Hestia Heating (its last 30 days), kept a year and a few days."""
+        if not self.used("chauffage"):
+            return
         today = now.astimezone(self.tz).date()
         found = {}
         for back in range(1, 31):
@@ -1108,7 +1110,7 @@ class EnergyCoordinator:
         second time here): today so far, yesterday, and the month from the 1st. Read from its memory, every 10 minutes
         (it counts today's every 10 minutes). None without Hestia Heating 1.1 or later."""
         self._heating_cost_at = now
-        self.data["cout_chauffage"] = heating_month_cost(self.hass, now.astimezone(self.tz).date())
+        self.data["cout_chauffage"] = heating_month_cost(self.hass, now.astimezone(self.tz).date()) if self.used("chauffage") else None
 
     @property
     def bill_day(self) -> int:

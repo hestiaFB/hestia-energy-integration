@@ -16,10 +16,13 @@ from .engine import gas as engine_gas, house, hub, phrases, sources, tariff
 # The extensions (H8): the other bricks first, then by theme. [key, group, name, what it brings, what happens without it
 # (said without « Sans elle / Sans lui » : the page gives the title, Frank 9 Nov. 2026), link]
 EXTENSIONS = (
-    ("meteo", "Briques Hestia-FB", "Hestia Météo", "Le froid de chaque jour : votre chauffage comparé à la météo.",
+    ("meteo", "Briques Hestia-FB", "Hestia Weather", "Le froid de chaque jour : votre chauffage comparé à la météo.",
      "Le chauffage est compté sans être comparé au froid de chaque jour.", "https://github.com/hestiaFB/hestia-weather-integration"),
-    ("confort", "Briques Hestia-FB", "Hestia Confort", "Reçoit le prix de l’électricité : chaque geste de Confort en euros.",
-     "Confort donne ses gestes sans leur prix.", "https://github.com/hestiaFB/hestia-comfort-integration"),
+    ("chauffage", "Briques Hestia-FB", "Hestia Chauffage", "Un seul coût du chauffage : celui qu’elle compte, poêle à granulés compris.",
+     "Le coût du chauffage est estimé d’après le froid et les appareils mesurés, sans les granulés.",
+     "https://github.com/hestiaFB/hestia-heating-integration"),
+    ("confort", "Briques Hestia-FB", "Hestia Confort", "Le prix de l’électricité, prêt pour elle : ses gestes en euros viendront plus tard.",
+     "Rien ne change dans Énergie.", "https://github.com/hestiaFB/hestia-comfort-integration"),
     ("tic", "Électricité", "Linky en direct (LiXee, linkytic)", "Le prix de l’heure, la pointe, le bon moment pour une machine.",
      "Énergie voit la maison le lendemain, pas en direct : aucun geste au bon moment.", "https://github.com/hekmon/linkytic"),
     ("linky", "Électricité", "HA Linky", "Les chiffres d’Enedis, qui font foi pour la facture.",
@@ -27,26 +30,30 @@ EXTENSIONS = (
     ("tempo", "Électricité", "RTE Tempo", "La couleur du jour et du lendemain, pour l’option Tempo.",
      "La couleur des jours n’est pas connue : l’option Tempo ne peut pas être comptée.", "https://github.com/hekmon/rtetempo"),
     ("opendtu", "Soleil", "OpenDTU", "Chaque panneau, et un secours quand la production manque.",
-     "Un compteur de production qui se tait laisse un trou dans les bilans.", None),
+     "Un compteur de production qui se tait laisse un trou dans les bilans.", "https://github.com/tbnobody/OpenDTU"),
     ("comwatt", "Appareils et chauffage", "Comwatt", "Les appareils et les pinces, mesurés en ligne.",
-     "Énergie ne voit que les prises mesurées de la maison.", None),
-    ("vt", "Appareils et chauffage", "Versatile Thermostat", "Le chauffage en direct, pièce par pièce ; reçoit la puissance pour délester.",
+     "Énergie ne voit que les prises mesurées de la maison.", "https://github.com/MateoGreil/homeassistant-comwatt"),
+    ("vt", "Appareils et chauffage", "Versatile Thermostat", "Le chauffage en direct, et la limite pour délester.",
      "Le chauffage se lit seulement dans les bilans, et rien n’est délesté.", "https://github.com/jmcollin78/versatile_thermostat"),
 )
+# The Home Assistant integration behind each extension, for its version and its page; none for HA Linky (an app of
+# Home Assistant), nor for a meter's module or an OpenDTU read through Zigbee or MQTT.
+EXTENSION_DOMAINS = {"meteo": "hestia_weather", "chauffage": "hestia_heating", "confort": "hestia_comfort", "tic": "linkytic",
+                     "tempo": "rtetempo", "opendtu": "opendtu", "comwatt": "comwatt", "vt": "versatile_thermostat"}
 RUNNING_W = 50
 # The overview says a source « en retard » past these (Frank, 20 Nov. 2026, the technical overview): a meter of Home
 # Assistant reports at least every few hours even when nothing flows; Enedis sends yesterday the next day.
 LATE_ENTITY = timedelta(hours=6)
 LATE_EXTERNAL = timedelta(days=3)
 # What keeps Hestia Weather from giving the cold of each day, by the state found (coordinator._follow_weather and
-# _heating): [title, what to do]. Said in « À régler » and on Hestia Météo's page, never left silent.
+# _heating): [title, what to do]. Said in « À régler » and on Hestia Weather's page, never left silent.
 WEATHER_PROBLEMS = {
-    "incompatible": ("Hestia Météo n’a pas la même version",
-                     "Elle parle une autre version que celle d’Énergie : mettez Hestia Énergie et Hestia Météo à jour ensemble."),
-    "ancienne": ("Hestia Météo est trop ancienne", "Elle ne donne pas encore le froid de chaque jour : mettez-la à jour."),
-    "sans_lieu": ("Hestia Météo n’a pas de lieu", "Ajoutez votre maison dans Hestia Météo : le froid de chaque jour vient d’elle."),
-    "sans_donnees": ("Hestia Météo ne donne pas le froid des jours passés",
-                     "Choisissez un capteur de température extérieure dans les réglages de Hestia Météo{lieu}. "
+    "incompatible": ("Hestia Weather n’a pas la même version",
+                     "Elle parle une autre version que celle d’Énergie : mettez Hestia Énergie et Hestia Weather à jour ensemble."),
+    "ancienne": ("Hestia Weather est trop ancienne", "Elle ne donne pas encore le froid de chaque jour : mettez-la à jour."),
+    "sans_lieu": ("Hestia Weather n’a pas de lieu", "Ajoutez votre maison dans Hestia Weather : le froid de chaque jour vient d’elle."),
+    "sans_donnees": ("Hestia Weather ne donne pas le froid des jours passés",
+                     "Choisissez un capteur de température extérieure dans les réglages de Hestia Weather{lieu}. "
                      "En attendant, le chauffage n’est pas comparé au froid."),
 }
 
@@ -64,8 +71,8 @@ def weather_problem(hass, c) -> dict | None:
         title, text = WEATHER_PROBLEMS[state]
         return {"titre": title, "texte": text.format(lieu=f" (lieu « {weather['nom']} »)" if weather.get("nom") else "")}
     if state == "oui" and not weather.get("choisi"):
-        return {"titre": "Quel lieu de Hestia Météo est la maison ?",
-                "texte": f"Hestia Météo a {len(weather.get('lieux') or [])} lieux : Énergie prend « {weather.get('nom')} » "
+        return {"titre": "Quel lieu de Hestia Weather est la maison ?",
+                "texte": f"Hestia Weather a {len(weather.get('lieux') or [])} lieux : Énergie prend « {weather.get('nom')} » "
                          "en attendant votre choix."}
     return None
 
@@ -464,24 +471,38 @@ def build_extensions(hass, c, devices: list[dict]) -> list[dict]:
     heaters = len(reader.thermostats(hass)) if "versatile_thermostat" in components else 0
     installed = {
         "meteo": "hestia_weather" in components, "confort": "hestia_comfort" in components,
+        "chauffage": "hestia_heating" in components,
         "tic": bool(found.get("period")) or tic_meter,
         "linky": "linky" in components or bool(reference) or any(sources.source_of(m.stat) == sources.HA_LINKY for m in page_imports),
         "tempo": bool(found.get("tempo_today")), "opendtu": bool(found.get("inverter")),
         "comwatt": bool(found.get("comwatt")), "vt": "versatile_thermostat" in components,
     }
     where = {
-        "meteo": ["Bilan · le chauffage", "Les cartes · Chauffage"], "confort": ["Confort · le prix de chaque aération"],
-        "tic": ["Électricité achetée", "Délestage"],
+        "meteo": ["Bilan · le chauffage", "Les cartes · Chauffage"]
+                 + (["Chauffe-eau · le soleil prévu"] if (c.data.get("chauffe_eau") or {}).get("soleil_prevu") == "nuages" else []),
+        "chauffage": ["Bilan · le coût du chauffage", "Les cartes · Chauffage"], "confort": [],
+        "tic": ["Électricité achetée", "En direct"],
         "linky": [x for x, on in (("Électricité achetée", bool(reference.get("achats")) or any(sources.source_of(m.stat) == sources.HA_LINKY for m in page_imports)),
                                   ("Électricité revendue", bool(reference.get("revente")) and bool(c.page and c.page.exports))) if on],
         "tempo": ["Le prix de chaque jour"] if c.contract is not None and c.contract.option == tariff.TEMPO else [],
         "opendtu": ["Soleil produit"], "comwatt": [f"{comwatt_n} appareil{'s' if comwatt_n > 1 else ''}"] if comwatt_n else [],
-        "vt": ([f"{heaters} chauffage{'s' if heaters > 1 else ''}"] if heaters else []) + ["Délestage"],
+        "vt": ([f"Chauffage en direct ({heaters} thermostat{'s' if heaters > 1 else ''})"] if heaters else []) + ["Délestage"],
     }
     problem = weather_problem(hass, c)
     weather = c.weather or {}
+    # What Énergie really reads at home, for « ✓ lue »: installed is not enough.
+    read = {
+        "meteo": weather.get("etat") == "oui", "chauffage": bool(c.data.get("cout_chauffage")), "confort": False,
+        "tic": installed["tic"], "linky": bool(where["linky"]), "tempo": installed["tempo"], "opendtu": installed["opendtu"],
+        "comwatt": bool(comwatt_n), "vt": bool(heaters),
+    }
+    notes = {"confort": "Elle ne lit pas encore les prix d’Énergie."}
+    if installed["tempo"] and not where["tempo"]:
+        notes["tempo"] = "Votre contrat n’est pas en option Tempo : la couleur n’entre pas dans vos euros."
     out = [{"id": key, "groupe": group, "nom": name, "usage": use, "sans": without, "lien": link,
-            "installee": installed[key], "utilisee": c.used(key), "ou": where[key], "probleme": None}
+            "installee": installed[key], "utilisee": c.used(key), "ou": where[key], "probleme": None,
+            "trouve": read[key], "note": notes.get(key),
+            "domaine": domain if (domain := EXTENSION_DOMAINS.get(key)) in components else None}
            for key, group, name, use, without, link in EXTENSIONS]
     for ext in out:
         if ext["id"] == "meteo":
