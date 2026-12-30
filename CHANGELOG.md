@@ -1,7 +1,7 @@
 ## 1.4.0b2 — Le mois de l'électricité au jour de la facture
 
 ### 🚀 Nouveautés
-- « Début du mois de la facture » dans Réglages › Votre contrat : avec le 12, « Ce mois-ci », la fin du mois prévue, l'an dernier, le Bilan mois par mois et le bilan du mois vont du 12 au 11, comme la facture d'électricité (#PR, issue 49)
+- « Début du mois de la facture » dans Réglages › Votre contrat : avec le 12, « Ce mois-ci », la fin du mois prévue, l'an dernier, le Bilan mois par mois et le bilan du mois vont du 12 au 11, comme la facture d'électricité (#78, issue 49)
 - La batterie virtuelle prend ce jour si elle n'a pas le sien ; un jour déjà réglé pour la batterie sert aussi à l'électricité
 - Le gaz, l'eau et le chauffage restent du 1er au dernier jour du mois
 
