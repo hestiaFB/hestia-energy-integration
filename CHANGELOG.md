@@ -1,12 +1,13 @@
 ## 1.3.2 — Un seul cercle en haut des cartes
 
-### Améliorations
+### 🚀 Nouveautés
+- Horloge 24 h, conseil et chiffres du jour réunis en haut de la carte (#71)
+- Petite jauge sous le conseil : soleil en trop, puissance ou débit d'une fuite (#71)
+- Anneau plus fin, à gauche du conseil, sur la tuile et « En ce moment » (#71)
 
-- **L'horloge 24 h passe dans le haut de la carte**, avec le conseil juste à côté et les chiffres du jour à droite. Il n'y a plus deux cercles, ni de vide au milieu sur un écran large. Sur la carte complète et l'horloge.
-- **Le rond presque noir disparaît** derrière l'horloge et l'anneau. La couleur du conseil vient de l'horloge et s'éteint dans le fond de la carte.
-- **Une petite jauge sous le conseil** montre le chiffre en cause : le soleil en trop, la puissance face à l'abonnement, le débit d'une fuite.
-- Sur la tuile et « En ce moment », l'anneau est plus fin et se place à gauche, contre le conseil.
-- Un thème sombre qui n'a pas de « mode sombre » dans Home Assistant garde des couleurs lisibles.
+### 🐛 Corrections
+- Rond presque noir derrière l'horloge et l'anneau (#71)
+- Couleurs peu lisibles avec un thème sombre sans « mode sombre » (#71)
 
 ## 1.3.1 — Le conseil en haut des cartes, au choix
 
