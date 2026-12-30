@@ -74,6 +74,8 @@ La carte est fournie par l’intégration : rien d’autre à installer.
 | **Des prises mesurées** | En plus : chaque appareil en euros, rangé par usage (chauffage, eau chaude, cuisine et linge, le reste), et l’appareil oublié allumé. |
 | **Des panneaux solaires** | En plus : la part du soleil, ce qu’il a fait économiser, la revente, et un panneau qui produit moins que d’habitude. |
 | **Un compteur d’eau** | En plus : les litres et les euros, jour par jour, et la fuite d’eau. |
+| **Un compteur de gaz** | En plus : les m³ ou les kWh et les euros du mois, abonnement compris, et la fin du mois prévue. |
+| **Une batterie virtuelle** (Urban Solar, MyLight…) | En plus : ce que votre fournisseur garde de côté, ce que vos achats ont repris, et la date où elle serait vide. |
 
 Enedis fait foi : quand HA Linky ou MyElectricalData est là, les bilans sont calés sur ses chiffres, même si vos propres compteurs disent un peu autre chose.
 
