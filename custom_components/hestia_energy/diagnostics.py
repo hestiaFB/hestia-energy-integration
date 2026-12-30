@@ -47,6 +47,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry) -> dict
         "equipement": None if c.level is None else repr(c.level),
         "extensions": {k: (v if isinstance(v, (bool, int, str, type(None))) else bool(v)) for k, v in (c.extras or {}).items()},
         "heures_creuses": None if offpeak is None else {"source": offpeak.source, "plages": [r.label() for r in offpeak.ranges],
+                                                         "ete": [r.label() for r in offpeak.summer],
                                                          "week_end_creux": offpeak.weekend_all},
         "dernier_calcul_s": None if c.last_duration is None else round(c.last_duration, 2),
         "dernier_calcul_complet": None if c._last_full is None else c._last_full.isoformat(),

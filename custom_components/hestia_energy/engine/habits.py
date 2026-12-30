@@ -276,9 +276,9 @@ def _words(name: str) -> tuple[str, str]:
 
 def _night_start(contract) -> int | None:
     """The minute to start a delayed run: the longest off-peak range's start, up to the next half hour (0 h 13 → 0 h 30)."""
-    if contract.offpeak is None or not contract.offpeak.ranges:
+    if contract.offpeak is None or not contract.offpeak.ranges_on():
         return None
-    start = max(contract.offpeak.ranges, key=lambda r: r.minutes).start
+    start = max(contract.offpeak.ranges_on(), key=lambda r: r.minutes).start
     return (start + 29) // 30 * 30 % 1440
 
 
@@ -336,7 +336,7 @@ def _zones(contract, window: list[int] | None) -> list[list]:
     kinds = []
     for i in range(48):
         middle = i * 30 + 15
-        kind = "hc" if any(r.contains(middle) for r in contract.offpeak.ranges) else "hp"
+        kind = "hc" if any(r.contains(middle) for r in contract.offpeak.ranges_on()) else "hp"
         if window and window[0] * 60 <= middle < window[1] * 60:
             kind = "soleil"
         kinds.append(kind)

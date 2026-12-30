@@ -1,3 +1,9 @@
+## 1.4.0b1 — Les heures creuses d'été
+
+### 🚀 Nouveautés
+- Des heures creuses différentes du 1er avril au 31 octobre, à régler dans Réglages › Votre contrat (« D'autres heures l'été ») ; sans elles, les mêmes heures toute l'année (#77, issue 66)
+- Le prix de chaque heure, les bilans, les conseils et le chauffe-eau suivent les heures de la saison (#77)
+
 ## 1.3.2 — Un seul cercle en haut des cartes
 
 ### 🚀 Nouveautés
