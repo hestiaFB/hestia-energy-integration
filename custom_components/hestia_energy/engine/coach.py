@@ -100,8 +100,8 @@ def prices_of(contract, table: dict, now: datetime, tz) -> Prices:
         peak = tariff.price_at(contract, table, now, tz, tariff.HP, colour)
         night = tariff.price_at(contract, table, now, tz, tariff.HC, colour) if contract.offpeak is not None else None
     start = None
-    if night is not None and contract.offpeak.ranges:
-        first = max(contract.offpeak.ranges, key=lambda r: r.minutes).start
+    if night is not None and contract.offpeak.ranges_on(now.astimezone(tz).date()):
+        first = max(contract.offpeak.ranges_on(now.astimezone(tz).date()), key=lambda r: r.minutes).start
         start = (first + 29) // 30 * 30 % 1440
     return Prices(peak, night, contract.export_price or 0.0, contract.offpeak if night is not None else None, start)
 

@@ -41,6 +41,8 @@ LIVE_MIN_S = 10
 DEFAULTS = {"kva": None, "option": None, "margin": 0.1, "watched": {"seche_serviettes": 24}, "export_price": None,
             # the off-peak hours as typed (« 22:00-06:00 »), used when no meter shows them
             "offpeak": None, "offpeak_weekend": None,
+            # Issue 66: other off-peak hours from April to October (same text as « offpeak »); None: the same all year.
+            "offpeak_summer": None,
             # 1.0.1b3: the home battery's charge sensor (%) when the one found is not the right one, and its usable kWh
             # when the one learned is not right
             "battery_soc": None, "battery_kwh": None,
@@ -466,6 +468,8 @@ class EnergyCoordinator:
         # Weekends and holidays: the household's choice, else what the meters showed (issue 18).
         self.offpeak = tariff.with_weekend(tariff.parse_offpeak(self.settings.get("offpeak")) or self.offpeak_found,
                                            self.settings.get("offpeak_weekend"), self.offpeak_found)
+        # Other hours from April to October (issue 66), typed by the household.
+        self.offpeak = tariff.with_summer(self.offpeak, self.settings.get("offpeak_summer"))
         # Hour by hour is proven by the statistics: HA Linky gives its older days in one step each (F1.2).
         if self.level and not self.level.hourly:
             self.level = dataclasses.replace(self.level, hourly=_hourly(imports, now))
@@ -760,7 +764,7 @@ class EnergyCoordinator:
                                                   "nuit": cards.night_devices(home, local.date(), base.watts, price, self.device_names),
                                                   "evolution": cards.night_drift(nights, price)},
             "veille_hausse": None if rise is None else {"w": rise.watts, "reference": rise.reference, "depuis": rise.since.isoformat()},
-            "heures_creuses": None if self.offpeak is None else [r.label() for r in self.offpeak.ranges],
+            "heures_creuses": None if self.offpeak is None else [r.label() for r in self.offpeak.ranges_on(local.date())],
             "heures_creuses_week_end": bool(self.offpeak and self.offpeak.weekend_all),
             "contrat": {"option": self.contract.option, "kva": self.contract.kva, "prix": self.contract.prices,
                         "revente": self.contract.export_price,
@@ -866,8 +870,8 @@ class EnergyCoordinator:
     def _know(self, today, yesterday, month, rise, price, unusual=None, panels=None, to_mend=False) -> list[dict]:
         """« À savoir »: one line per rubric at most, each a sentence of PHRASES.md § 3."""
         lines = []
-        if self.offpeak and self.offpeak.ranges:
-            labels = [x for r in self.offpeak.ranges[:2] for x in r.label()]
+        if self.offpeak and self.offpeak.ranges_on(dt_util.now(self.tz).date()):
+            labels = [x for r in self.offpeak.ranges_on(dt_util.now(self.tz).date())[:2] for x in r.label()]
             values = dict(zip(("h1", "h2", "h3", "h4"), labels))
             if self.offpeak.weekend_all:
                 values["avec"] = (" en semaine, toute la journée le week-end et les jours fériés",)

@@ -170,6 +170,7 @@ export class HestiaEnergySetup extends LitElement {
  @state() private leaving?:string;
  // The off-peak rows as typed, a half-filled one included: kept here until both its ends are set (issue 21).
  @state() private hcRows?:[string,string][];
+ @state() private hcSummerRows?:[string,string][];
  @state() private pickerTag:string|null=null;
  private loadedFor?:string;
 
@@ -246,7 +247,7 @@ export class HestiaEnergySetup extends LitElement {
   this.saving=true;
   // Kept at once; the figures that follow a setting (prices, off-peak hours) come with the next reports, read again later.
   const before=this.hub?.mis_a_jour;
-  try{await this.hass!.callWS({type:'hestia_energy/set_settings',reglages:this.draft});this.draft={};this.hcRows=undefined;this.saved=true;this.months=undefined;await this.load();
+  try{await this.hass!.callWS({type:'hestia_energy/set_settings',reglages:this.draft});this.draft={};this.hcRows=undefined;this.hcSummerRows=undefined;this.saved=true;this.months=undefined;await this.load();
    void this.untilNewReports(before);}
   catch(e){this.error=(e as {message?:string}).message??'Réglages non enregistrés.';}
   finally{this.saving=false;}
@@ -262,7 +263,7 @@ export class HestiaEnergySetup extends LitElement {
   }
  }
  private tag(k:string,why:string|null|undefined){
-  return this.val(k)==null?(why?html`<span class="nk-def">${why}</span>`:nothing):html`<button type="button" class="nk-reset-s" @click=${()=>{if(k==='offpeak')this.hcRows=undefined;this.set(k,null);}}>Rétablir</button>`;
+  return this.val(k)==null?(why?html`<span class="nk-def">${why}</span>`:nothing):html`<button type="button" class="nk-reset-s" @click=${()=>{if(k==='offpeak')this.hcRows=undefined;if(k==='offpeak_summer')this.hcSummerRows=undefined;this.hcSummerRows=undefined;this.set(k,null);}}>Rétablir</button>`;
  }
 
  render(){
@@ -274,10 +275,10 @@ export class HestiaEnergySetup extends LitElement {
    appareils:()=>sub?this.devicePage(h,sub):this.devicesPage(h),'chauffe-eau':()=>this.heaterPage(h),reglages:()=>this.settingsPage(h),
    extensions:()=>sub?this.extensionPage(h,sub):this.extensionsPage(h),bilan:()=>this.reviewPage(h),'a-propos':()=>this.aboutPage(h)};
   return html`<main>${(pages[p]??pages[''])()}</main>
-   ${saveBar({count:this.count(),busy:this.saving,done:this.saved?'Enregistré':undefined,cancel:()=>{this.draft={};this.hcRows=undefined;},save:()=>void this.save()})}
+   ${saveBar({count:this.count(),busy:this.saving,done:this.saved?'Enregistré':undefined,cancel:()=>{this.draft={};this.hcRows=undefined;this.hcSummerRows=undefined;},save:()=>void this.save()})}
    ${this.leaving!==undefined?html`<div class="dlg" @keydown=${this.leaveKey}><div role="alertdialog" aria-modal="true" aria-label="Quitter sans enregistrer"><h2>Quitter sans enregistrer ?</h2>
     <p>Vos modifications de cette page seront perdues.</p><div class="act"><button @click=${()=>{this.leaving=undefined;}}>Rester</button>
-    <button class="primary" @click=${()=>{const to=this.leaving!;this.leaving=undefined;this.draft={};this.hcRows=undefined;this.show(to);}}>Quitter sans enregistrer</button></div></div></div>`:nothing}`;
+    <button class="primary" @click=${()=>{const to=this.leaving!;this.leaving=undefined;this.draft={};this.hcRows=undefined;this.hcSummerRows=undefined;this.show(to);}}>Quitter sans enregistrer</button></div></div></div>`:nothing}`;
  }
 
  /* ── Common pieces ── */
@@ -540,6 +541,10 @@ export class HestiaEnergySetup extends LitElement {
   const setHc=(l:[string,string][])=>{this.hcRows=l.length?l:undefined;this.set('offpeak',hcText(l));};
   const wk=this.val<string|null>('offpeak_weekend')??f.offpeak_weekend?.valeur??'pareil';
   const time=(i:number,j:0|1,v:string)=>textIn('hm',j?'Fin':'Début',v,x=>{const l=(hc??[['','']]).map(r=>[...r] as [string,string]);l[i][j]=x;setHc(l);});
+  // Issue 66: other hours from April to October, typed like the winter's. None: the same hours all year.
+  const hcs=this.hcSummerRows??parseHc(this.val('offpeak_summer'));
+  const setHcs=(l:[string,string][])=>{this.hcSummerRows=l.length?l:undefined;this.set('offpeak_summer',hcText(l));};
+  const stime=(i:number,j:0|1,v:string)=>textIn('hm',j?'Fin':'Début',v,x=>{const l=(hcs??[['','']]).map(r=>[...r] as [string,string]);l[i][j]=x;setHcs(l);});
   const priceIn=(k:string,ph:number|null|undefined,label:string)=>listRow({label,control:true,value:html`<input type="number" step="0.0001" min="0" aria-label=${label} placeholder=${ph!=null?num(ph,4):''}
    .value=${this.val(k)!=null?String(this.val(k)):''} @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set(k,v===''?null:Number(v));}}><span class="nk-unit">€ le kWh</span>`});
   const numIn=(k:string,unit:string,step:number,found:number|null|undefined,why:string|null|undefined,label:string)=>html`<input type="number" step=${step} min="0" aria-label=${label}
@@ -553,9 +558,14 @@ export class HestiaEnergySetup extends LitElement {
    ${listSection('Votre contrat',[
     listRow({label:'Option',control:true,value:html`${segmented('Option',[['base','Base'],['hphc','Heures creuses'],['tempo','Tempo']],opt as 'base'|'hphc'|'tempo',v=>this.set('option',v===f.option.valeur?null:v))}${this.tag('option',f.option.source)}`}),
     ...(opt!=='hphc'?[]:[
-     listRow({label:'Heures creuses',control:true,sub:!hc?html`<b style="color:var(--nk-todo)">Un seul compteur : indiquez-les, elles sont sur votre facture.</b>`:this.val('offpeak')==null&&f.offpeak.valeur?'Votre facture dit quelques minutes de plus ou de moins ? Corrigez ici.':undefined,
+     listRow({label:hcs?'Heures creuses d’hiver':'Heures creuses',control:true,sub:hcs&&hc?'Du 1er novembre au 31 mars.':!hc?html`<b style="color:var(--nk-todo)">Un seul compteur : indiquez-les, elles sont sur votre facture.</b>`:this.val('offpeak')==null&&f.offpeak.valeur?'Votre facture dit quelques minutes de plus ou de moins ? Corrigez ici.':undefined,
       value:html`<span class="hc">${(hc??[['','']]).map(([x,y],i)=>html`<span>${time(i,0,x)}<span class="nk-unit">à</span>${time(i,1,y)}${(hc??[]).length>1?html`<button type="button" class="nk-reset-s" @click=${()=>{const l=[...hc!];l.splice(i,1);setHc(l);}}>Retirer</button>`:nothing}</span>`)}</span>${hc?this.tag('offpeak',f.offpeak.source):nothing}`}),
      listRow({label:'Ajouter une plage',go:()=>setHc([...(hc??[]),['12:00','14:00']])}),
+     ...(hcs?[
+      listRow({label:'Heures creuses d’été',control:true,sub:'Du 1er avril au 31 octobre.',
+       value:html`<span class="hc">${hcs.map(([x,y],i)=>html`<span>${stime(i,0,x)}<span class="nk-unit">à</span>${stime(i,1,y)}<button type="button" class="nk-reset-s" @click=${()=>{const l=[...hcs];l.splice(i,1);setHcs(l);}}>Retirer</button></span>`)}</span>`}),
+      listRow({label:'Ajouter une plage d’été',go:()=>setHcs([...hcs,['12:00','14:00']])})]
+     :[listRow({label:'D’autres heures l’été',sub:'Si vos heures creuses changent du 1er avril au 31 octobre, comme sur beaucoup de contrats depuis 2025.',go:()=>setHcs((hc??[['22:00','06:00']]).map(r=>[...r] as [string,string]))})]),
      listRow({label:'Le week-end et les jours fériés',control:true,sub:wk==='tout'?'Heures creuses toute la journée, les samedis, dimanches et jours fériés.':'Les mêmes heures qu’en semaine.',
       value:html`${segmented('Le week-end et les jours fériés',[['pareil','Comme en semaine'],['tout','Toute la journée']],wk as 'pareil'|'tout',v=>this.set('offpeak_weekend',v===f.offpeak_weekend?.valeur?null:v))}${this.tag('offpeak_weekend',f.offpeak_weekend?.source)}`})]),
     listRow({label:'Puissance souscrite',control:true,sub:'Sur votre facture : « puissance souscrite ».',value:html`<select aria-label="Puissance souscrite" @change=${(e:Event)=>{const v=Number((e.target as HTMLSelectElement).value);this.set('kva',v===f.kva.valeur?null:v);}}>

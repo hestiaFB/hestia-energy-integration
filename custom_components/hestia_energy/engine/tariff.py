@@ -10,6 +10,8 @@ gives its minute: 81 % off-peak from midnight to one o'clock means the off-peak 
 """
 from __future__ import annotations
 
+import dataclasses
+
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 from functools import lru_cache
@@ -159,12 +161,32 @@ class OffPeak:
     shares: tuple[float, ...] = ()  # learned: the off-peak share of each local hour, 0 to 23
     # Weekends and public holidays off-peak all day (issue 18); else the same hours every day.
     weekend_all: bool = False
+    # Other hours from April to October (issue 66, the off-peak hours that move with the seasons since 2025);
+    # empty: the same hours all year. `ranges` are then the winter's (November to March).
+    summer: tuple[Range, ...] = ()
+
+    def ranges_on(self, day: date | None = None) -> tuple[Range, ...]:
+        """The off-peak hours of that day (today without one): the summer's from April to October, if there are."""
+        day = day or date.today()
+        return self.summer if self.summer and SUMMER_MONTHS[0] <= day.month <= SUMMER_MONTHS[1] else self.ranges
 
     def contains(self, at: datetime, tz: tzinfo) -> bool:
         local = at.astimezone(tz)
         if self.weekend_all and rest_day(local.date()):
             return True
-        return any(r.contains(local.hour * 60 + local.minute) for r in self.ranges)
+        return any(r.contains(local.hour * 60 + local.minute) for r in self.ranges_on(local.date()))
+
+
+# The summer of the off-peak hours: from the 1st of April to the 31st of October (issue 66).
+SUMMER_MONTHS = (4, 10)
+
+
+def with_summer(offpeak: OffPeak | None, text: str | None) -> OffPeak | None:
+    """The summer's own off-peak hours the household typed (« 2:00-6:00, 11:00-15:00 »), if any."""
+    summer = parse_offpeak(text)
+    if offpeak is None or summer is None:
+        return offpeak
+    return dataclasses.replace(offpeak, summer=summer.ranges)
 
 
 def with_weekend(offpeak: OffPeak | None, choice: str | None, found: OffPeak | None = None) -> OffPeak | None:
@@ -174,7 +196,7 @@ def with_weekend(offpeak: OffPeak | None, choice: str | None, found: OffPeak | N
     weekend_all = choice == WEEKEND_ALL if choice in (WEEKEND_ALL, WEEKEND_SAME) else bool(found and found.weekend_all)
     if weekend_all == offpeak.weekend_all:
         return offpeak
-    return OffPeak(offpeak.ranges, offpeak.source, offpeak.days, offpeak.shares, weekend_all)
+    return dataclasses.replace(offpeak, weekend_all=weekend_all)
 
 
 # Below this share an hour is peak, above (1 - it) off-peak; between, the cut is inside the hour.

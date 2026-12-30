@@ -1,9 +1,8 @@
-## 1.4.0b2 — Le mois de l'électricité au jour de la facture
+## 1.4.0 — Les heures creuses d'été et le mois de la facture
 
 ### 🚀 Nouveautés
-- « Début du mois de la facture » dans Réglages › Votre contrat : avec le 12, « Ce mois-ci », la fin du mois prévue, l'an dernier, le Bilan mois par mois et le bilan du mois vont du 12 au 11, comme la facture d'électricité (#78, issue 49)
-- La batterie virtuelle prend ce jour si elle n'a pas le sien ; un jour déjà réglé pour la batterie sert aussi à l'électricité
-- Le gaz, l'eau et le chauffage restent du 1er au dernier jour du mois
+- Des heures creuses différentes du 1er avril au 31 octobre (Réglages › Votre contrat, « D'autres heures l'été ») ; prix, bilans, conseils et chauffe-eau suivent la saison (#77, issue 66)
+- « Début du mois de la facture » : avec le 12, « Ce mois-ci », la fin du mois prévue, l'an dernier et le Bilan vont du 12 au 11 ; le gaz, l'eau et le chauffage restent au 1er (#78, issue 49)
 
 ## 1.3.2 — Un seul cercle en haut des cartes
 

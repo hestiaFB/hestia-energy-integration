@@ -1,6 +1,6 @@
 # Hestia Énergie — intégration
 
-[![release](https://img.shields.io/github/v/release/hestiaFB/hestia-energy-integration?include_prereleases&cacheSeconds=3600)](https://github.com/hestiaFB/hestia-energy-integration/releases)
+[![release](https://img.shields.io/github/v/release/hestiaFB/hestia-energy-integration?cacheSeconds=3600)](https://github.com/hestiaFB/hestia-energy-integration/releases)
 [![Validate](https://github.com/hestiaFB/hestia-energy-integration/actions/workflows/validate.yml/badge.svg)](https://github.com/hestiaFB/hestia-energy-integration/actions/workflows/validate.yml)
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange)](https://hacs.xyz)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -11,13 +11,13 @@
 
 <img src="docs/images/icon.png" alt="" width="96" align="right">
 
-**Le conseiller énergie de la maison.** Hestia Énergie lit ce que votre Home Assistant sait déjà de votre consommation. Elle dit en euros où part l’argent de l’électricité et de l’eau, ce qui tourne la nuit, et ce qui ferait économiser.
+**Le conseiller énergie de la maison.** Hestia Énergie lit ce que votre Home Assistant sait déjà de votre consommation. Elle dit en euros où part l’argent de l’électricité, du gaz et de l’eau, ce qui tourne la nuit, et ce qui ferait économiser.
 
 Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
 
-> Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Certains cas n’ont pas encore pu être vérifiés : voir [les limites](#limites).
+> Elle tourne chaque jour sur une vraie maison depuis début novembre 2026. Ce qu’elle ne fait pas encore : voir [les limites](#limites).
 
-![Hestia Énergie — l’électricité de la maison, expliquée en euros : la carte complète avec son horloge de la journée, la frise du lave-linge, entre « En ce moment » et « Ce mois-ci »](docs/images/hestia-energy-banner.png)
+![Hestia Énergie — l’électricité de la maison, expliquée en euros : la carte complète, avec l’horloge de la journée et son conseil « Lancez une machine », entre les conseils notés et la veille de nuit](docs/images/hestia-energy-banner.png)
 
 ## Pourquoi
 
@@ -28,7 +28,7 @@ Hestia Énergie répond aux questions de tous les jours :
 - **Combien ?** « Hier, la maison a coûté 3,72 €. » « Ce mois-ci, 64 € prévus. »
 - **Où part l’argent ?** Le chauffage, l’eau chaude, les appareils, ce qui tourne la nuit.
 - **Qu’est-ce qui cloche ?** Une journée bien plus chère que d’habitude, une fuite d’eau, un appareil oublié.
-- **Comment payer moins ?** « Quand tout dort, la maison consomme encore 190 W : environ 330 € par an. »
+- **Comment payer moins ?** « Quand tout dort, la maison consomme encore 190 W : environ 320 € par an. »
 
 Elle part de votre contrat et de ce qu’Enedis mesure. Elle conseille ; elle ne commande jamais rien.
 
@@ -39,7 +39,7 @@ Elle part de votre contrat et de ce qu’Enedis mesure. Elle conseille ; elle ne
   - [HA Linky](https://github.com/bokub/ha-linky) ou [MyElectricalData](https://www.myelectricaldata.fr/) : sans matériel, la consommation de la veille, envoyée par Enedis ;
   - [un module sur le Linky](https://github.com/hekmon/linkytic) (LiXee / ZLinky, linkytic) : la consommation en direct ;
   - tout autre compteur déjà déclaré dans la page Énergie (Shelly EM, pince, onduleur…).
-- En plus, si vous en avez : des prises mesurées, des panneaux solaires, un compteur d’eau, Hestia Chauffage pour le coût du chauffage (radiateurs, poêle, gaz). Voir [les extensions](docs/extensions.md).
+- En plus, si vous en avez : des prises mesurées, des panneaux solaires, un compteur d’eau ou de gaz, Hestia Chauffage pour le coût du chauffage (radiateurs, poêle, gaz). Voir [les extensions](docs/extensions.md).
 
 ## Installation
 
@@ -69,6 +69,8 @@ Chaque étape, avec ce que vous devez voir à la fin : [l’installation pas à 
 | **Des prises mesurées** | En plus : chaque appareil en euros, rangé par usage (chauffage, eau chaude, cuisine et linge, le reste), et l’appareil oublié allumé. |
 | **Des panneaux solaires** | En plus : la part du soleil, ce qu’il a fait économiser, la revente, et un panneau qui produit moins que d’habitude. |
 | **Un compteur d’eau** | En plus : les litres et les euros, jour par jour, et la fuite d’eau. |
+| **Un compteur de gaz** | En plus : les m³ ou les kWh et les euros du mois, abonnement compris, et la fin du mois prévue. |
+| **Une batterie virtuelle** (Urban Solar, MyLight…) | En plus : ce que votre fournisseur garde de côté, ce que vos achats ont repris, et la date où elle serait vide. |
 
 Enedis fait foi : quand HA Linky ou MyElectricalData est là, les bilans sont calés sur ses chiffres, même si vos propres compteurs disent un peu autre chose.
 
@@ -79,20 +81,28 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Én
 - **Vue d’ensemble** : si tout fonctionne. Ce qui reste à régler, chaque source et quand elle a donné des nouvelles, ce qu’Énergie peut calculer avec votre équipement.
 - **Sources** : chaque chose mesurée, d’où elle vient, comparée à Enedis.
 - **Bilan** : les euros du mois, les derniers bilans, les 12 derniers mois.
-- **Appareils**, **Extensions**, **À propos**.
-- **Réglages** : le contrat (Base, heures creuses ou Tempo), les plages d’heures creuses, la puissance, les prix, l’eau, le gaz, les notifications.
+- **Appareils**, **Chauffe-eau**, **Extensions**, **À propos**.
+- **Réglages** : le contrat (Base, heures creuses ou Tempo), les plages d’heures creuses, la puissance, les prix, l’eau, le gaz, la batterie virtuelle, les notifications.
 
 **Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Énergie y prend le nombre d’habitants, la surface chauffée, l’eau chaude et le chauffage : les chiffres par personne et par m² du Bilan, l’étiquette de la maison sur l’échelle du DPE, le premier besoin du chauffe-eau, et la réponse pour un poêle déclaré en gaz. Ce que vous dites dans Énergie passe toujours en premier.
 
 Les tarifs réglementés d’EDF (Tarif Bleu) sont dans l’intégration, depuis 2012 : chaque jour passé est compté au prix de son époque. Une autre offre ? Recopiez les prix de votre facture. Un prix inconnu reste inconnu : Énergie n’invente jamais un euro. [L’onglet Énergie en détail](docs/panneau.md) · [Le contrat et les prix](docs/contrat.md).
 
-## La carte
+## Les cartes
 
-Une seule carte, **Hestia Énergie**, en treize formats : la **complète**, la **tuile**, les **conseils**, et une carte de détail par question (soleil, chauffage, veille, eau, gaz, appareils, pointe, contrat, chauffe-eau, étiquette). Chaque carte répond d’abord en une phrase, avec son chiffre en gras, puis dit pourquoi : « Quand tout dort, la maison consomme 190 W. Cela fait environ 330 € par an. »
+Une seule carte, **Hestia Énergie**, en dix-neuf formats. Dans l’éditeur, on choisit d’abord la taille :
 
-Dans la carte complète, **Pour économiser** range les conseils du plus rentable au moins rentable. Le chauffe-eau et chaque machine y ont leur frise de la journée : les heures creuses, le soleil et les heures pleines, l’icône de l’appareil à ses départs habituels, et l’heure à viser. [La carte en détail : formats, frise, couleurs, YAML](docs/cartes.md).
+- **Grandes** : la **Complète**, qui dit tout, et l’**Horloge**, la journée heure par heure avec son conseil.
+- **À la carte** : une seule question par carte. En ce moment, Aujourd’hui, Ce mois-ci, Conseils, Soleil, Chauffage, Veille, Eau, Gaz, Appareils, Pointe, Contrat, Chauffe-eau, Étiquette et Batterie virtuelle.
+- **Petites** : la **Tuile**, une phrase et un chiffre, et la **Mini**, une seule ligne.
 
-![Hestia Énergie — les formats : la carte complète sur un téléphone, les conseils, la tuile et la carte Pointe](docs/images/hestia-energy-cartes.png)
+En haut de la Complète, de l’Horloge, de la Tuile et d’En ce moment, **le conseil du moment est écrit en grand**, et sa couleur dit s’il y a quelque chose à faire : **bleu**, rien à faire ; **vert**, un bénéfice à saisir, comme le soleil en trop ; **orange**, un geste conseillé ; **rouge**, une urgence, comme une fuite d’eau.
+
+![Hestia Énergie — six formats de la carte : la Complète sur un téléphone, les Conseils avec leur note, la Tuile, la Mini, Pointe et Ce mois-ci](docs/images/hestia-energy-cartes.png)
+
+**Pour économiser** note hier, la semaine ou le mois, de **A à E**. Appareil par appareil, il dit ce qui s’est passé, ce qui aurait été mieux et ce que ça aurait évité, puis quoi changer pour passer en A.
+
+Chaque carte se règle dans l’éditeur, sans YAML : ce qu’elle montre et dans quel ordre, ce que fait un appui, des couleurs normales ou tamisées. [Les cartes en détail : formats, réglages, couleurs, YAML](docs/cartes.md).
 
 ## Les capteurs et les automatisations
 
@@ -119,7 +129,7 @@ Les valeurs des entités (Conseil, Période…) restent en français, pour que v
 | Page | Ce qu’elle explique |
 | --- | --- |
 | [L’installation pas à pas](docs/installation.md) | Les six étapes et ce que vous devez voir à chacune, quand les chiffres arrivent, ce qu’Énergie fait selon votre équipement |
-| [La carte](docs/cartes.md) | Les treize formats, la carte complète de haut en bas, la frise d’un appareil, les couleurs, le YAML |
+| [La carte](docs/cartes.md) | Les dix-neuf formats, leurs réglages, la carte complète de haut en bas, la frise d’un appareil, les couleurs, le YAML |
 | [L’onglet Énergie](docs/panneau.md) | Les pages du panneau Hestia-FB et les notifications |
 | [Le contrat et les prix](docs/contrat.md) | Le Tarif Bleu intégré, une autre offre, les heures creuses, la revente |
 | [Les extensions](docs/extensions.md) | Ce que chaque intégration reconnue apporte |
@@ -132,18 +142,14 @@ Les valeurs des entités (Conseil, Période…) restent en français, pour que v
 
 Hestia Énergie conseille. Elle n’allume, n’éteint et ne règle rien : même pour le chauffe-eau, c’est votre automatisation qui commande la prise.
 
-Pas encore vérifié sur une vraie maison :
+À savoir :
 
-- **Le chauffe-eau piloté** : il démarre en Simulation, pour regarder ses plans avant de lui confier la prise.
-- **Tempo** : les couleurs et leurs prix sont comptés, mais aucune maison en Tempo n’a encore servi d’essai.
-- **Le gaz** : compté comme l’électricité, quantités, euros et abonnement, d’après les compteurs de la page Énergie. Aucune maison au gaz n’a encore servi d’essai. Sa part du chauffage viendra avec Hestia Chauffage.
 - **Bois, fioul** : pas encore comptés. Le poêle à granulés l’est par Hestia Chauffage, qui lit Suivi Stock Pellet.
-- **Pompe à chaleur** : sa consommation est comptée avec le reste de l’électricité, mais aucune maison équipée n’a encore servi d’essai.
-
-À savoir aussi :
-
+- **Le gaz** est compté en entier. La part qui chauffe la maison est dite par Hestia Chauffage.
+- **La pompe à chaleur** est comptée avec le reste de l’électricité.
 - **Le conseil « Passez en option Base »** se décide sur les 7 derniers jours connus heure par heure (HA Linky n’en garde pas plus). Prenez-le comme une piste et comparez avec votre facture avant de changer de contrat.
 - **Avec un Linky seul**, Énergie voit la maison le lendemain, jamais en direct : pas de geste « en ce moment ».
+- **Avec une batterie virtuelle**, le coût du jour et le Bilan comptent encore les achats au prix normal ; ce qu’elle fait économiser est sur sa carte.
 - **Avec une autre offre que le Tarif Bleu**, les jours passés sont comptés aux prix d’aujourd’hui, faute d’en connaître l’historique.
 
 Prévu ensuite :
@@ -158,7 +164,7 @@ Un souci, une idée ? [Ouvrez une issue](https://github.com/hestiaFB/hestia-ener
 
 Le nom technique de l’intégration est `hestia_energy` : la carte `custom:hestia-energy-card`, les entités `sensor.hestia_energy_…` et `binary_sensor.hestia_energy_…`, l’onglet `/hestia/energie`.
 
-Hestia Énergie partage le panneau **Hestia-FB** et la même charte qu’Hestia Weather et Hestia Confort.
+Hestia Énergie partage le panneau **Hestia-FB** et la même charte qu’[Hestia Weather](https://github.com/hestiaFB/hestia-weather-integration), [Hestia Confort](https://github.com/hestiaFB/hestia-comfort-integration) et [Hestia Chauffage](https://github.com/hestiaFB/hestia-heating-integration).
 
 ## Licence
 
