@@ -1,6 +1,6 @@
 {
   "name": "hestia-energy-card",
-  "version": "1.4.1",
+  "version": "1.4.2b1",
   "private": true,
   "type": "module",
   "scripts": {

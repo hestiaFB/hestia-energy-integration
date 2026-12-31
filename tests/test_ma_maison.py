@@ -35,8 +35,9 @@ class WhatIsTaken(unittest.TestCase):
         self.assertEqual(house.of_sheet(None), {})
         self.assertEqual(house.of_sheet({"house": {}, "surface": None}), {})
 
-    def test_an_empty_answer_is_no_answer(self):
-        self.assertNotIn("appoint", house.of_sheet({"house": {"appoint": []}}))
+    def test_no_extra_heating_is_an_answer(self):
+        self.assertEqual(house.of_sheet({"house": {"appoint": []}}), {"appoint": []})
+        self.assertEqual(house.stove_fuel(None, {"chauffage": "gaz", "appoint": []}), "gas")
 
 
 class StoveFuel(unittest.TestCase):

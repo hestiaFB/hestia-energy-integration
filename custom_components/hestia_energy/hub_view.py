@@ -40,6 +40,9 @@ EXTENSIONS = (
 # Home Assistant), nor for a meter's module or an OpenDTU read through Zigbee or MQTT.
 EXTENSION_DOMAINS = {"meteo": "hestia_weather", "chauffage": "hestia_heating", "confort": "hestia_comfort", "tic": "linkytic",
                      "tempo": "rtetempo", "opendtu": "opendtu", "comwatt": "comwatt", "vt": "versatile_thermostat"}
+# Nothing in Énergie reads these yet: a switch would change nothing, so none is shown (Frank, 30 Dec. 2026: a setting
+# that nothing uses is not asked).
+NO_SWITCH = ("confort",)
 RUNNING_W = 50
 # The overview says a source « en retard » past these (Frank, 20 Nov. 2026, the technical overview): a meter of Home
 # Assistant reports at least every few hours even when nothing flows; Enedis sends yesterday the next day.
@@ -396,12 +399,12 @@ def build_sources(hass, c) -> list[dict]:
         origin = [_origin(m, "Page Énergie · en gaz", "", hass) for m in stove]
         add("poele", "Chaleur", "Poêle à granulés", "Compté par Hestia Chauffage, pas comme du gaz.", stove, origin, [],
             gaz_declare=True, sous="Déclaré en gaz dans la page Énergie." if declared else None,
-            fiche=None if c.settings.get("stove_fuel") else _fuel(c))
+            fiche=house.stove_fuel(None, _house(c)))
     gas = [m for m in page.gas if m not in stove]
     if gas:
         add("gaz", "Chaleur", "Gaz", "Le gaz consommé par la maison.", gas,
             [_origin(m, "Page Énergie", "", hass) for m in gas], [], gaz_declare=_fuel(c) == "gas" and any(_named_stove(m) for m in gas),
-            fiche=None if c.settings.get("stove_fuel") else _fuel(c))
+            fiche=house.stove_fuel(None, _house(c)))
     if page.water:
         water = d.get("eau") or {}
         add("eau", "Eau", "Eau", "Les litres, les euros, et une fuite repérée vite.", page.water,
@@ -500,7 +503,7 @@ def build_extensions(hass, c, devices: list[dict]) -> list[dict]:
     if installed["tempo"] and not where["tempo"]:
         notes["tempo"] = "Votre contrat n’est pas en option Tempo : la couleur n’entre pas dans vos euros."
     out = [{"id": key, "groupe": group, "nom": name, "usage": use, "sans": without, "lien": link,
-            "installee": installed[key], "utilisee": c.used(key), "ou": where[key], "probleme": None,
+            "installee": installed[key], "utilisee": key in NO_SWITCH or c.used(key), "interrupteur": key not in NO_SWITCH, "ou": where[key], "probleme": None,
             "trouve": read[key], "note": notes.get(key),
             "domaine": domain if (domain := EXTENSION_DOMAINS.get(key)) in components else None}
            for key, group, name, use, without, link in EXTENSIONS]
@@ -593,7 +596,8 @@ def build(hass, c) -> dict:
         "mois": d.get("mois"), "projection": d.get("projection"), "mois_an_dernier": d.get("mois_an_dernier"), "jour_facture": d.get("jour_facture") or 1,
         "douze_mois": d.get("douze_mois"), "bilans": d.get("bilans") or [],
         # « Ma maison » (1.1.0b1): the year per person and per m², the water heater's share, and the hot water said.
-        "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)),
+        # `fiche`: every answer taken, as it is said there (Réglages › « Lu dans « Ma maison » »).
+        "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)), "fiche": dict(_house(c)),
                    "chiffres": house.per_home(_house(c), d.get("douze_mois"))},
         # « L'étiquette de votre maison » (engine/label.py): the year on the DPE's scale, or what it still needs.
         "etiquette": d.get("etiquette"),
@@ -704,7 +708,7 @@ def found_settings(hass, c) -> dict:
         "a": {"revente": bool(page and page.exports), "eau": bool(page and page.water), "gaz": bool(gas_meters),
               "poele": any(_stove(m, c) for m in (page.gas if page else [])),
               "delestage": "versatile_thermostat" in hass.config.components and c.used("vt"),
-              "un_compteur": bool(page) and not {"hp", "hc"} <= periods},
+              "soleil": bool(page and page.solar), "un_compteur": bool(page) and not {"hp", "hc"} <= periods},
     }
 
 
