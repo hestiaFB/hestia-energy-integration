@@ -1,4 +1,4 @@
-## 1.4.2 — Moins de réglages, et à quoi ils servent
+## 1.4.2b1 — Moins de réglages, et à quoi ils servent
 
 ### 🚀 Nouveautés
 - Chaque réglage dit à quoi il sert (#81)
