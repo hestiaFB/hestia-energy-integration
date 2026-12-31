@@ -2,6 +2,7 @@
 
 ### 🚀 Nouveautés
 - Chaque réglage dit à quoi il sert (#81)
+- « Lu dans Ma maison », dans Réglages : ce qu'Énergie y prend, et à quoi ça sert (#81)
 - « Le poêle brûle » n'est plus demandé quand Ma maison le dit (#81)
 - Un seul « Début du mois de la facture », dans Votre contrat ; un autre jour déjà choisi pour la batterie virtuelle est gardé (#81)
 - Page Chauffe-eau plus courte tant qu'aucun chauffe-eau n'est trouvé, et sans la partie « Le soleil » sans panneaux (#81)

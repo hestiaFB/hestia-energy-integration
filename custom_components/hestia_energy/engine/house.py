@@ -28,7 +28,7 @@ def of_sheet(home: dict | None) -> dict:
     if not isinstance(home, dict):
         return {}
     said = home.get("house") or {}
-    out = {k: said[k] for k in KEYS if said.get(k) not in (None, [])}
+    out = {k: said[k] for k in KEYS if said.get(k) is not None}   # an empty list is an answer: « Aucun »
     if isinstance(home.get("surface"), (int, float)) and home["surface"] > 0:
         out["surface"] = home["surface"]
     return out

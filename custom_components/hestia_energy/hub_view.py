@@ -596,7 +596,8 @@ def build(hass, c) -> dict:
         "mois": d.get("mois"), "projection": d.get("projection"), "mois_an_dernier": d.get("mois_an_dernier"), "jour_facture": d.get("jour_facture") or 1,
         "douze_mois": d.get("douze_mois"), "bilans": d.get("bilans") or [],
         # « Ma maison » (1.1.0b1): the year per person and per m², the water heater's share, and the hot water said.
-        "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)),
+        # `fiche`: every answer taken, as it is said there (Réglages › « Lu dans « Ma maison » »).
+        "maison": {"eau": house.hot_water(_house(c)), "dite": bool(_house(c)), "fiche": dict(_house(c)),
                    "chiffres": house.per_home(_house(c), d.get("douze_mois"))},
         # « L'étiquette de votre maison » (engine/label.py): the year on the DPE's scale, or what it still needs.
         "etiquette": d.get("etiquette"),

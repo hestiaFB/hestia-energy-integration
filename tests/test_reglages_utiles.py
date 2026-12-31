@@ -13,7 +13,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from custom_components.hestia_energy import hub_view, websocket  # noqa: E402
+from custom_components.hestia_energy import hub_view, socle, websocket  # noqa: E402
 from custom_components.hestia_energy.engine import house, water_heater as wh  # noqa: E402
 from custom_components.hestia_energy.engine.sources import Meter  # noqa: E402
 
@@ -60,6 +60,17 @@ class FromMaMaison(unittest.TestCase):
         kept = self.source("gas", {"chauffage": "poele_granules"})
         self.assertEqual((kept["id"], kept["fiche"]), ("gaz", "pellets"))   # an answer already saved still wins
         self.assertIsNone(self.source(None, {})["fiche"])
+
+    def test_the_panel_shows_every_answer_taken_in_the_sheets_words(self):
+        panel = (ROOT / "frontend" / "panel.ts").read_text(encoding="utf-8")
+        block = panel[panel.index("private readInSheet("):panel.index("/* ── Extensions (H8)")]
+        for key in (*house.KEYS, "surface"):
+            self.assertTrue(f"said('{key}')" in block or f"f.{key}" in block, key)
+        words = panel[panel.index("const SHEET_WORDS"):panel.index("/** « L’étiquette de votre maison »")]
+        for key, values in (*socle.HOUSE_CHOICES.items(), *socle.HOUSE_MULTI.items()):
+            if key in house.KEYS and key != "dpe":
+                line = re.search(rf"^ {key}:\{{(.*?)\}}", words, flags=re.S | re.M).group(1)
+                self.assertEqual(re.findall(r"'?(\w+)'?:'", line), list(values), key)
 
 
 if __name__ == "__main__":

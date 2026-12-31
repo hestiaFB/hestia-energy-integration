@@ -32,8 +32,16 @@ type Hub={jour_facture?:number;pret:boolean;soleil:boolean;direct:boolean;vide:b
  eau:{mois_l:number;mois_euros:number|null}|null;gaz?:Gas|null;sources:Source[];appareils:{liste:Device[];mois:string|null;part:number|null};extensions:Ext[];groupes:[string,string][];
  tarifs:string|null;notifie:boolean;maison?:House;etiquette?:Label|null;cout_chauffage?:{mois:{chauffage_eur:number|null;electrique_eur:number|null;granules_eur:number|null;electrique_kwh:number|null;granules_kg:number|null;jours:number}}|null;chauffe_eau?:Heater|null;chauffe_eau_appareils?:{stat:string;nom:string}[];mis_a_jour?:string;technique?:Tech;pistes:{id:string;titre:string;pourquoi:string;euros_an:number|null;unite:string|null}[]};
 /** What Énergie takes of « Ma maison » (1.1.0b1, engine/house.py): the hot water said, and the year per person and per m². */
-type House={eau:'electrique'|'autre'|null;dite:boolean;chiffres:{par_personne?:{habitants:number;kwh:number;euros:number|null};
+type House={eau:'electrique'|'autre'|null;dite:boolean;fiche?:Record<string,string|number|string[]>;chiffres:{par_personne?:{habitants:number;kwh:number;euros:number|null};
  par_m2?:{surface:number;kwh:number;euros:number|null};eau_chaude?:{kwh:number;part:number}}|null};
+/** The answers of « Ma maison » Énergie reads (engine/house.py, KEYS), in the words of the sheet and in its order. */
+const SHEET_WORDS:Record<string,Record<string,string>>={
+ type:{maison:'Une maison individuelle',mitoyenne:'Une maison mitoyenne',appartement:'Un appartement'},
+ annee:{avant_1948:'Avant 1948','1948_1974':'De 1948 à 1974','1975_2000':'De 1975 à 2000','2001_2012':'De 2001 à 2012',apres_2012:'Après 2012'},
+ chauffage:{poele_granules:'Un poêle à granulés',radiateurs:'Des radiateurs électriques',plancher:'Un plancher chauffant électrique',pac:'Une pompe à chaleur air-eau',
+  pac_geo:'Une pompe à chaleur eau-eau ou géothermique',clim:'Une clim réversible',gaz:'Une chaudière gaz',fioul:'Une chaudière fioul',bois:'Un poêle ou un insert à bois'},
+ appoint:{radiateurs:'Des radiateurs électriques',clim:'Une clim réversible',poele:'Un poêle à granulés',bois:'Un poêle ou un insert à bois'},
+ eau:{ballon:'Un ballon électrique',thermodynamique:'Un ballon thermodynamique',chaudiere:'La chaudière',solaire:'Un chauffe-eau solaire'}};
 /** « L’étiquette de votre maison » (1.1.0b1, engine/label.py): the year on the DPE’s scale, or what it still needs. */
 type Label={pret:boolean;lettre?:string;kwh_m2?:number;suivante?:{lettre:string;ecart:number}|null;surface?:number;parts?:{id:string;nom:string;kwh:number;ep:number}[];
  compte_kwh?:number;appareils_kwh?:number;appareils_ep?:number;maison?:{kwh_m2:number;lettre:string};epoque:{lettres:string[];texte:string}|null;dpe:string|null;
@@ -623,7 +631,29 @@ export class HestiaEnergySetup extends LitElement {
      ...(a.eau?[listRow({label:'Une fuite d’eau',control:true,value:html`<span class="nk-unit">tout de suite</span>${sw('notify_leak','Une fuite d’eau')}`})]:[]),
      ...(h.appareils.liste.length?[listRow({label:'Un appareil oublié',control:true,sub:'Un appareil qui tourne deux fois plus longtemps que d’habitude.',value:html`<span class="nk-unit">tout de suite</span>${sw('notify_forgot','Un appareil oublié')}`})]:[]),
     ]:[]),
-   ])}`;
+   ])}
+   ${this.readInSheet(h)}`;
+ }
+ /** « Lu dans « Ma maison » » (Frank, 31 Dec. 2026, the same block as Confort's): everything Énergie takes from the common
+     sheet, its value and what it is for. Shown here, changed there. */
+ private readInSheet(h:Hub){
+  const f=h.maison?.fiche??{},none='Pas encore dit',fuel=this.val<string|null>('stove_fuel');
+  const said=(k:string)=>{const v=f[k],w=(x:string)=>SHEET_WORDS[k]?.[x]??x;return v==null?none:Array.isArray(v)?(v.length?v.map((x,i)=>i?w(x).toLowerCase():w(x)).join(', '):'Aucun'):w(String(v));};
+  const row=(label:string,sub:string,value:string)=>listRow({label,sub,value});
+  const people=f.habitants as number|undefined,surface=f.surface as number|undefined;
+  // Énergie's own answer on the stove (Sources) comes before the sheet's: said on the line it overrides.
+  const own=fuel&&h.sources.some(s=>s.gaz_declare)?` Pour le poêle, votre choix dans Sources passe devant : ${fuel==='gas'?'du gaz':'des granulés'}.`:'';
+  return listSection('Lu dans « Ma maison »',[
+   row('Type de logement','Avec l’époque, pour situer l’étiquette de la maison dans le Bilan.',said('type')),
+   row('Époque de construction','Pour dire la lettre la plus courante des logements de cet âge.',said('annee')),
+   row('DPE','Pour le montrer à côté de l’étiquette mesurée.',f.dpe==null?none:`Classe ${f.dpe}`),
+   row('Chauffage principal','Pour savoir ce que brûle le poêle, et si l’étiquette compte tout le chauffage.'+own,said('chauffage')),
+   row('Chauffage d’appoint','Comme le chauffage principal.',said('appoint')),
+   row('Eau chaude',h.chauffe_eau?'Pas utile chez vous : votre chauffe-eau est déjà trouvé.':'Pour proposer, ou non, de suivre un chauffe-eau.',said('eau')),
+   row('Habitants','Pour la consommation par personne, et l’eau chaude à prévoir tant que Hestia ne l’a pas apprise.',people==null?none:`${num(people)} personne${people>1?'s':''}`),
+   row('Surface chauffée','Pour la consommation par m² et l’étiquette de la maison.',surface==null?none:`${num(surface)} m²`),
+   listRow({label:'Tout le reste',sub:'Pièces, travaux, vitrage, murs, ventilation, présence en journée… Énergie ne s’en sert pas encore.',
+    value:html`<button type="button" class="nk-reset-s" @click=${()=>this.openHome()}>Ouvrir « Ma maison »</button>`})]);
  }
 
  /* ── Extensions (H8) ── */
