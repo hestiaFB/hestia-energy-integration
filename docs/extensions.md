@@ -1,6 +1,6 @@
 # Les extensions
 
-Hestia Énergie fonctionne avec la seule page Énergie. Chaque extension installée ajoute des réponses. Elles sont reconnues toutes seules et se coupent une à une dans **Énergie → Extensions** : coupée, une extension est ignorée, sans rien désinstaller.
+Hestia Énergie fonctionne avec la seule page Énergie. Chaque extension installée ajoute des réponses. Elles sont reconnues toutes seules et se coupent une à une dans **Énergie → Extensions** : coupée, une extension est ignorée, sans rien désinstaller. Hestia Confort n’a pas d’interrupteur : elle ne lit encore rien dans Énergie.
 
 Chaque extension a sa page : ce qu’elle est, si Énergie la lit chez vous et dans quelle version, pourquoi Énergie s’en sert, ce qu’elle y lit, ce qu’elle n’y fait jamais, et les liens pour l’installer ou signaler un problème.
 

@@ -5,6 +5,8 @@ import {customElement,property,state} from 'lit/decorators.js';
 import {hubStyles,modernStyles,pageStyles,listSection,listRow,saveBar,segmented,toggle,moreRow,helpTip,aboutPage,kpis,SOCLE} from './socle/ui';
 import {normHm,normDay,frDay} from './heures';
 import {EXT_INFO,hacsLink} from './extensions-info';
+// « À propos » says the version built, never one typed here (it stayed at 1.1.1 until 1.4.2).
+import {version as VERSION} from './package.json';
 
 /* The « Énergie » tab of the Hestia-FB panel, as validated by Frank on 8 Nov. 2026 (hestia-energie/docs/maquette-hub-energie.html,
    INTERFACE.md § 5): Vue d'ensemble · Sources · Appareils · Chauffe-eau (1.0.1b1) · Réglages · Extensions · Bilan · À propos.
@@ -22,7 +24,7 @@ type Tech={historique:{du:string;jours:number}|null;capacites:{id:string;nom:str
 type Device={id:string;stat:string;nom:string;sans_nom:boolean;groupe:string;groupe_devine:string;kwh:number|null;euros:number|null;w:number|null;
  a_regler:string|null;a_regler_detail:string|null;via:string;corrige:string[];dans:string|null;puissance:string|null;
  mesure_par:string|null;integration:string|null;piece:string|null;nom_compteur:string;nom_puissance:string|null;w_direct:number|null};
-type Ext={id:string;groupe:string;nom:string;usage:string;sans:string;lien:string|null;installee:boolean;utilisee:boolean;ou:string[];trouve?:boolean;note?:string|null;domaine?:string|null;
+type Ext={id:string;groupe:string;nom:string;usage:string;sans:string;lien:string|null;installee:boolean;utilisee:boolean;interrupteur?:boolean;ou:string[];trouve?:boolean;note?:string|null;domaine?:string|null;
  probleme?:{titre:string;texte:string}|null;lieu?:string|null;lieu_nom?:string|null;lieux?:{id:string;nom:string}[]};
 type Hub={jour_facture?:number;pret:boolean;soleil:boolean;direct:boolean;vide:boolean;a_regler:Todo[];a_ameliorer:Todo[];veille:{w:number;euros_par_an:number|null}|null;
  mois:Period|null;projection:number|null;mois_an_dernier:Period|null;douze_mois:{euros:number|null;du:string;au:string;soleil_couvre:number|null;revendu_euros:number|null}|null;
@@ -30,8 +32,16 @@ type Hub={jour_facture?:number;pret:boolean;soleil:boolean;direct:boolean;vide:b
  eau:{mois_l:number;mois_euros:number|null}|null;gaz?:Gas|null;sources:Source[];appareils:{liste:Device[];mois:string|null;part:number|null};extensions:Ext[];groupes:[string,string][];
  tarifs:string|null;notifie:boolean;maison?:House;etiquette?:Label|null;cout_chauffage?:{mois:{chauffage_eur:number|null;electrique_eur:number|null;granules_eur:number|null;electrique_kwh:number|null;granules_kg:number|null;jours:number}}|null;chauffe_eau?:Heater|null;chauffe_eau_appareils?:{stat:string;nom:string}[];mis_a_jour?:string;technique?:Tech;pistes:{id:string;titre:string;pourquoi:string;euros_an:number|null;unite:string|null}[]};
 /** What Énergie takes of « Ma maison » (1.1.0b1, engine/house.py): the hot water said, and the year per person and per m². */
-type House={eau:'electrique'|'autre'|null;dite:boolean;chiffres:{par_personne?:{habitants:number;kwh:number;euros:number|null};
+type House={eau:'electrique'|'autre'|null;dite:boolean;fiche?:Record<string,string|number|string[]>;chiffres:{par_personne?:{habitants:number;kwh:number;euros:number|null};
  par_m2?:{surface:number;kwh:number;euros:number|null};eau_chaude?:{kwh:number;part:number}}|null};
+/** The answers of « Ma maison » Énergie reads (engine/house.py, KEYS), in the words of the sheet and in its order. */
+const SHEET_WORDS:Record<string,Record<string,string>>={
+ type:{maison:'Une maison individuelle',mitoyenne:'Une maison mitoyenne',appartement:'Un appartement'},
+ annee:{avant_1948:'Avant 1948','1948_1974':'De 1948 à 1974','1975_2000':'De 1975 à 2000','2001_2012':'De 2001 à 2012',apres_2012:'Après 2012'},
+ chauffage:{poele_granules:'Un poêle à granulés',radiateurs:'Des radiateurs électriques',plancher:'Un plancher chauffant électrique',pac:'Une pompe à chaleur air-eau',
+  pac_geo:'Une pompe à chaleur eau-eau ou géothermique',clim:'Une clim réversible',gaz:'Une chaudière gaz',fioul:'Une chaudière fioul',bois:'Un poêle ou un insert à bois'},
+ appoint:{radiateurs:'Des radiateurs électriques',clim:'Une clim réversible',poele:'Un poêle à granulés',bois:'Un poêle ou un insert à bois'},
+ eau:{ballon:'Un ballon électrique',thermodynamique:'Un ballon thermodynamique',chaudiere:'La chaudière',solaire:'Un chauffe-eau solaire'}};
 /** « L’étiquette de votre maison » (1.1.0b1, engine/label.py): the year on the DPE’s scale, or what it still needs. */
 type Label={pret:boolean;lettre?:string;kwh_m2?:number;suivante?:{lettre:string;ecart:number}|null;surface?:number;parts?:{id:string;nom:string;kwh:number;ep:number}[];
  compte_kwh?:number;appareils_kwh?:number;appareils_ep?:number;maison?:{kwh_m2:number;lettre:string};epoque:{lettres:string[];texte:string}|null;dpe:string|null;
@@ -50,10 +60,9 @@ type Gas={unite:string;prix:number|null;abonnement:number|null;mois:{q:number;eu
  douze_mois:{mois:string;q:number;euros:number|null}[];douze_mois_euros:number|null};
 type Settings={reglages:Record<string,unknown>;trouve:{option:Found<string>;offpeak:Found<[string,string][]>;offpeak_weekend?:Found<string>;kva:Found<number>;offer:Found<string>;
  tarif_bleu:{hp?:number|null;hc?:number|null;base?:number|null;abonnement:number|null};prix_page:Record<string,number>;export_price:Found<number>;water_price:Found<number>;gas_price?:Found<number>;gas_unit?:string|null;vbat_capteurs?:{id:string;nom:string}[];
- margin:Found<number>;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
+ margin:Found<number>;notify:{id:string;nom:string}[];a:{revente:boolean;eau:boolean;gaz?:boolean;soleil?:boolean;poele:boolean;delestage:boolean;un_compteur:boolean}}};
 
 const REPO='https://github.com/hestiaFB/hestia-energy-integration';
-const VERSION='1.1.1';
 const BLUEPRINT='https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url='+encodeURIComponent(REPO+'/blob/main/blueprints/automation/hestia_energy/piloter_chauffe_eau.yaml');
 const HEATER_MODES:[string,string,string][]=[['simulation','Simulation','Hestia montre ce qu’il ferait. Votre automatisation ne touche pas au chauffe-eau.'],
  ['apprentissage','Apprentissage','Chauffe en heures creuses, comme avant, le temps que Hestia apprenne le ballon (une semaine, et un plein vu). Il dit quand passer en Automatique.'],
@@ -357,9 +366,12 @@ export class HestiaEnergySetup extends LitElement {
   const fuel=this.val<string|null>('stove_fuel');
   const exp=this.val<number|null>('export_price')??this.settings?.trouve.export_price.valeur;
   return html`${this.head(s.nom,{back:['sources','Sources'],chips:html`<div class="chips">${s.chiffres.map(c=>html`<span class=${'m'+(c.benefice?' ben':'')}>${c.texte}</span>`)}${this.pill(s.etat,s.etat==='todo'?'À régler':'Suivie')}</div>`})}
-   ${(s.id==='poele'||s.id==='gaz')&&s.gaz_declare?listSection('Ce que brûle le poêle',[listRow({label:'Le poêle brûle',control:true,
-     sub:fuel?undefined:s.fiche?`D’après Ma maison : ${s.fiche==='gas'?'du gaz':'des granulés'}. Choisissez ici si ce compteur dit autre chose.`:'La page Énergie le déclare en gaz : dites-le une fois, Hestia s’en souviendra.',
-     value:segmented('Le poêle brûle',[['pellets','Des granulés'],['gas','Du gaz']],(fuel??s.fiche??undefined) as 'pellets'|'gas'|undefined,v=>this.set('stove_fuel',v))})]):nothing}
+   ${(s.id==='poele'||s.id==='gaz')&&s.gaz_declare?listSection('Ce que brûle le poêle',[!fuel&&s.fiche
+     // « Ma maison » says it: read there, never asked a second time (Frank, 30 Dec. 2026).
+     ?listRow({label:'Le poêle brûle',value:s.fiche==='gas'?'du gaz':'des granulés',sub:'Lu dans Ma maison, où ça se change. Sert à compter ce compteur comme du gaz, ou à le laisser à Hestia Chauffage.',go:()=>this.openHome()})
+     :listRow({label:'Le poêle brûle',control:true,
+      sub:'La page Énergie le déclare en gaz. Sert à compter ce compteur comme du gaz, ou à le laisser à Hestia Chauffage.',
+      value:html`${segmented('Le poêle brûle',[['pellets','Des granulés'],['gas','Du gaz']],(fuel??undefined) as 'pellets'|'gas'|undefined,v=>this.set('stove_fuel',v))}${fuel&&s.fiche?html`<button type="button" class="nk-reset-s" @click=${()=>this.set('stove_fuel',null)}>Reprendre Ma maison</button>`:nothing}`})]):nothing}
    ${listSection('D’où ça vient',[...s.origine.map(o=>listRow({label:o.nom,value:o.role,sub:html`${o.texte?html`${o.texte}<br>`:nothing}${o.par?html`Mesuré par ${o.par}<br>`:nothing}<span class="eid">${o.entite}</span>`})),
     this.haRow('Changer dans la page Énergie de Home Assistant')])}
    ${s.enedis?.length?listSection('Comparé à Enedis',s.enedis.map(e=>listRow({label:e.titre,sub:e.texte})))
@@ -398,7 +410,7 @@ export class HestiaEnergySetup extends LitElement {
    ${d.a_regler?listSection('À régler',[listRow({label:html`<b>${d.a_regler}</b>`,sub:d.a_regler_detail??undefined,level:'todo'})]):nothing}
    ${d.sans_nom?listSection('À améliorer',[listRow({label:html`<b>Lui donner un nom</b>`,sub:'Dans Home Assistant, le nom de l’entité. Ici, il apparaîtra tel quel.'})]):nothing}
    ${listSection('Son usage',[
-    listRow({label:'Usage',control:true,sub:d.stat in groups?'Choisi par vous.':`Deviné d’après son nom, « ${d.nom} ».`,
+    listRow({label:'Usage',control:true,sub:`${d.stat in groups?'Choisi par vous.':`Deviné d’après son nom, « ${d.nom} ».`} Sert à ranger l’appareil, et à reconnaître le chauffage et le chauffe-eau dans les bilans et les conseils.`,
      value:html`<select aria-label="Usage" @change=${(e:Event)=>setGroup((e.target as HTMLSelectElement).value)}>
       ${h.groupes.map(([k,n])=>html`<option value=${k} ?selected=${this.group(d)===k}>${n}</option>`)}</select>
       ${d.stat in groups?html`<button type="button" class="nk-reset-s" @click=${()=>setGroup(d.groupe_devine)}>Rétablir</button>`:nothing}`}),
@@ -456,6 +468,8 @@ export class HestiaEnergySetup extends LitElement {
   const todo=(w?.manque??(!w?['appareil']:[])).filter(k=>missing[k]).map(k=>listRow({label:html`<b>${missing[k][0]}</b>`,sub:missing[k][1],level:k==='besoin'?undefined:'todo'}));
   const pill:[string,string]=sim?['wait','Simulation']:w?.chauffer?['run',HEATER_NOW[w.raison]??'Chauffe']:['ok',mode==='vacances'?'Vacances':'Piloté'];
   const days=(w?.bilan??[]).slice().reverse();
+  // Without a water heater found or chosen, only what finds it is asked: the rest would be read by nothing.
+  const known=!!w||!!s.appareil||!!(s.prise&&s.puissance_w),sun=!!this.settings?.trouve.a.soleil;
   return html`${this.head('Chauffe-eau',{pill:w?pill:undefined,lead:w?.phrase||(w?undefined:h.maison?.eau==='autre'?'D’après Ma maison, votre eau chaude vient de la chaudière ou du soleil : sans ballon électrique, rien à piloter ici. Un ballon de la page Énergie se choisit quand même ci-dessous.':'Hestia décide quand chauffer : au soleil quand il y en a, en heures creuses sinon, sans jamais manquer d’eau chaude.'),
     help:'Hestia ne commande jamais le chauffe-eau. Il allume ou éteint « binary_sensor.hestia_energy_chauffe_eau » ; c’est votre automatisation qui suit et commande la prise. En Simulation, elle ne fait rien.'})}
    ${w?kpis([...(w.simulation&&w.reserve_reelle!=null?[{value:w.reserve_reelle+' %',label:`dans votre ballon${w.sonde?'':', estimée'}`},{value:w.reserve!=null?w.reserve+' %':'—',label:'avec le plan de Hestia'}]
@@ -473,20 +487,20 @@ export class HestiaEnergySetup extends LitElement {
      value:html`<button type="button" class="ext-act" @click=${()=>void this.force(!!w.force_jusqu_a)}>${w.force_jusqu_a?'Arrêter':'Chauffer'}</button>`})]):nothing}
    ${w?.plan.length?listSection(mode==='apprentissage'||mode==='heures_creuses'?'Ce que ferait Hestia en Automatique':'Les prochaines chauffes',w.plan.map(r=>listRow({label:`${when(r.debut)} – ${hm(new Date(r.fin))}`,sub:`${cap(HEATER_SOURCE[r.source]??r.source)}, ${kwh(r.kwh)}.`,value:html`<span class="money">${eur(r.euros)}</span>`})),
      {help:`Le plan des 36 prochaines heures, refait toutes les 5 minutes. ${w.soleil_prevu==='prevision'?'Le soleil prévu vient de la prévision de la page Énergie.':w.soleil_prevu==='nuages'?'Le soleil prévu vient des nuages annoncés par Hestia Weather et de ce que vos panneaux produisent par beau temps.':w.soleil_prevu==='habitude'?'Sans prévision, Hestia prend le soleil habituel de ces derniers jours.':''} La veille, Hestia ne compte que sur 70 % du soleil prévu.`}):nothing}
-   ${listSection('Le mode',[listRow({label:'Mode',control:true,sub:HEATER_MODES.find(m=>m[0]===mode)?.[2],
+   ${known?listSection('Le mode',[listRow({label:'Mode',control:true,sub:HEATER_MODES.find(m=>m[0]===mode)?.[2],
      value:segmented('Mode',HEATER_MODES.map(m=>[m[0],m[1]]) as [string,string][],mode,v=>this.setHeater('mode',v))})],
-     {help:'Commencez en Simulation : regardez le plan quelques jours, puis passez en Automatique. Le bouton « Chauffe-eau : chauffer maintenant » demande une chauffe jusqu’au plein.'})}
+     {help:'Commencez en Simulation : regardez le plan quelques jours, puis passez en Automatique. Le bouton « Chauffe-eau : chauffer maintenant » demande une chauffe jusqu’au plein.'}):nothing}
    ${listSection('Votre chauffe-eau',[
-    listRow({label:'Le compteur',control:true,sub:'Sa consommation, dans la page Énergie de Home Assistant.',value:select('appareil','Le compteur',devices.map(d=>[d.stat,d.nom]),'Trouvé par son nom')}),
+    listRow({label:'Le compteur',control:true,sub:'Sa consommation, dans la page Énergie de Home Assistant. Sert à trouver le chauffe-eau et à apprendre sa puissance et son besoin.',value:select('appareil','Le compteur',devices.map(d=>[d.stat,d.nom]),'Trouvé par son nom')}),
     listRow({label:'La prise',control:true,sub:s.prise?(w?.prise_etat?`Elle est sur « ${w.prise_etat==='on'?'allumée':w.prise_etat==='off'?'éteinte':w.prise_etat} ».${w.suit===false?' Elle ne suit pas Hestia : vérifiez l’automatisation.':''}`:undefined):'Celle que votre automatisation allume et éteint.',
      value:pick('prise','La prise',plugs)}),
-    listRow({label:'Sa contenance',control:true,value:numIn('litres','Sa contenance','litres',10,'200')}),
-    listRow({label:'Sa puissance',control:true,sub:w?.puissance_kw?`Mesurée : ${num(w.puissance_kw*1000)} W.`:undefined,value:numIn('puissance_w','Sa puissance','W',100,w?.puissance_kw?String(Math.round(w.puissance_kw*1000)):'2400')}),
-    listRow({label:'Une sonde de température',control:true,sub:'Facultative : avec elle, la réserve est mesurée au lieu d’être estimée.',value:pick('sonde','Une sonde de température',probes)}),
+    ...(known?[listRow({label:'Sa contenance',control:true,sub:'Sur sa plaque. Sert à calculer la réserve d’eau chaude.',value:numIn('litres','Sa contenance','litres',10,'200')})]:[]),
+    listRow({label:'Sa puissance',control:true,sub:`${w?.puissance_kw?`Mesurée : ${num(w.puissance_kw*1000)} W. `:''}Sert à la durée des chauffes et au seuil du soleil.`,value:numIn('puissance_w','Sa puissance','W',100,w?.puissance_kw?String(Math.round(w.puissance_kw*1000)):'2400')}),
+    ...(known?[listRow({label:'Une sonde de température',control:true,sub:'Facultative : avec elle, la réserve est mesurée au lieu d’être estimée.',value:pick('sonde','Une sonde de température',probes)}),
     // 1.0.3b3: without a probe too, it says how much hot water the tank holds (60 °C when left empty).
-    listRow({label:'La température de son thermostat',control:true,sub:'Celle du bouton sous son capot : environ 65 °C presque au maximum, 55 °C au milieu. Avec la contenance, elle dit combien d’eau chaude le ballon garde.',value:numIn('consigne','La température de son thermostat','°C',1,'60')}),
+    listRow({label:'La température de son thermostat',control:true,sub:'Celle du bouton sous son capot : environ 65 °C presque au maximum, 55 °C au milieu. Avec la contenance, elle dit combien d’eau chaude le ballon garde.',value:numIn('consigne','La température de son thermostat','°C',1,'60')})]:[]),
    ],{help:'Laissés vides, la puissance et le besoin s’apprennent sur les 4 dernières semaines de mesures.'})}
-   ${listSection('L’eau chaude',[
+   ${known?html`${listSection('L’eau chaude',[
     // Ranges (Frank, 26 Nov. 2026): when the household draws is never exact. The tank is hot from the start of each.
     listRow({label:'Quand on tire l’eau chaude',control:true,
      sub:html`Les plages des douches et des bains. Le chauffe-eau est assez chaud <b>dès le début</b> de chacune ; l’eau du jour${w?.besoin_kwh?` (${kwh(w.besoin_kwh)})`:''} est partagée entre elles, tout au long de la plage.`,
@@ -498,7 +512,7 @@ export class HestiaEnergySetup extends LitElement {
     listRow({label:'Démarrages par jour, au plus',control:true,sub:'Pour ménager la résistance et le relais de la prise.',
      value:html`<select aria-label="Démarrages par jour" @change=${(e:Event)=>this.setHeater('demarrages',Number((e.target as HTMLSelectElement).value))}>${[1,2,3,4,5,6,8].map(v=>html`<option value=${v} ?selected=${(s.demarrages??4)===v}>${v}</option>`)}</select>`}),
    ],{help:'Une chauffe complète par jour au moins, jusqu’à la coupure du thermostat : au soleil s’il y en a assez, sinon au moment le moins cher du contrat, fini avant la première plage du matin.'})}
-   ${listSection('Le soleil',[
+   ${sun?listSection('Le soleil',[
     // 1.0.3b1: the sun as measured, never as forecast.
     listRow({label:'Démarrer au soleil dès',control:true,sub:'Le soleil en trop, mesuré, en part de la puissance du chauffe-eau.',
      value:html`<select aria-label="Démarrer au soleil dès" @change=${(e:Event)=>this.setHeater('soleil_part',Number((e.target as HTMLSelectElement).value)/100)}>${[40,50,60,70,80,90,100].map(v=>html`<option value=${v} ?selected=${Math.round((s.soleil_part??0.6)*100)===v}>${v} %</option>`)}</select>`}),
@@ -506,9 +520,9 @@ export class HestiaEnergySetup extends LitElement {
      value:html`<select aria-label="Pendant" @change=${(e:Event)=>this.setHeater('soleil_attente_min',Number((e.target as HTMLSelectElement).value))}>${[0,5,10,15,20,30].map(v=>html`<option value=${v} ?selected=${(s.soleil_attente_min??10)===v}>${v} min</option>`)}</select>`}),
     listRow({label:'Arrêter après',control:true,sub:'Le temps passé sous ce seuil (un nuage) avant d’arrêter. La nuit finit alors le travail.',
      value:html`<select aria-label="Arrêter après" @change=${(e:Event)=>this.setHeater('soleil_arret_min',Number((e.target as HTMLSelectElement).value))}>${[5,10,15,20,30,45].map(v=>html`<option value=${v} ?selected=${(s.soleil_arret_min??15)===v}>${v} min</option>`)}</select>`}),
-   ])}
+   ],{help:'Ces trois réglages servent en Automatique et en Simulation, avec vos panneaux.'}):nothing}
    ${listSection('L’automatisation',[listRow({label:'Importer le blueprint',sub:'« Piloter le chauffe-eau avec Hestia Énergie » : il allume et éteint la prise comme le dit Hestia, et ne fait rien en Simulation. En option, il revient aux heures creuses si Hestia ne répond plus.',
-     value:html`<a class="ext-act" href=${BLUEPRINT} target="_blank" rel="noreferrer">Importer</a>`})])}
+     value:html`<a class="ext-act" href=${BLUEPRINT} target="_blank" rel="noreferrer">Importer</a>`})])}`:nothing}
    ${days.length?listSection('Les derniers jours',days.map(d=>{const day=new Date(d.jour+'T12:00');
      return listRow({label:cap(`${DAYS[day.getDay()]} ${dayOf(day)}`),value:html`<span class="money">${eur(d.reel_eur)}</span>`,
       sub:`${kwh(d.reel_kwh)}. Avec le plan de Hestia : ${eur(d.hestia_eur)} ; tout en heures creuses : ${eur(d.hc_eur)}.${(d.force_eur??0)>=0.005?` Marche forcée, comptée à part : ${eur(d.force_eur??0)}.`:''}${d.prix_inconnu?' Prix en partie inconnu.':''}`});}),
@@ -523,7 +537,7 @@ export class HestiaEnergySetup extends LitElement {
   const num=(k:string,unit:string,step:number,label:string,ph='')=>html`<input type="number" step=${step} min="0" aria-label=${label} placeholder=${ph}
    .value=${this.val(k)!=null?String(this.val(k)):''} @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set(k,v===''?null:Number(v));}}><span class="nk-unit">${unit}</span>`;
   return listSection('Batterie virtuelle',[
-   listRow({label:'Une batterie virtuelle',control:true,sub:prov?undefined:'Le surplus gardé par votre fournisseur, puis repris par vos achats.',
+   listRow({label:'Une batterie virtuelle',control:true,sub:prov?'Sert à suivre son niveau, et à dire quand elle sera vide.':'Le surplus gardé par votre fournisseur, puis repris par vos achats.',
     value:html`<select aria-label="Batterie virtuelle" @change=${(e:Event)=>{const v=(e.target as HTMLSelectElement).value;this.set('vbat_provider',v||null);}}>
      <option value="" ?selected=${!prov}>Aucune</option>${PROV.map(([k,n])=>html`<option value=${k} ?selected=${prov===k}>${n}</option>`)}</select>`}),
    ...(!prov?[]:[
@@ -532,11 +546,13 @@ export class HestiaEnergySetup extends LitElement {
       <option value="" ?selected=${!sensor}>Non, Énergie le calcule</option>${(f.vbat_capteurs??[]).map(c=>html`<option value=${c.id} ?selected=${sensor===c.id}>${c.nom}</option>`)}</select>`}),
     ...(sensor?[]:[
      listRow({label:'Niveau sur la dernière facture',control:true,sub:'Énergie repart de ce chiffre : la revente le remplit, les achats le vident.',value:num('vbat_kwh','kWh',1,'Niveau sur la dernière facture')}),
-     listRow({label:'Date de cette facture',control:true,value:textIn('day','Date de la facture',String(this.val('vbat_date')??''),v=>this.set('vbat_date',v||null))})]),
-    listRow({label:'Début du mois de la facture',control:true,sub:'Si la batterie a une autre date que la facture d’électricité (Votre contrat). Vide : la même.',
-     value:html`<span class="nk-unit">le</span><input type="number" step="1" min="1" max="28" aria-label="Jour du début du mois de la facture" placeholder="1"
+     listRow({label:'Date de cette facture',control:true,sub:'Sert de départ au calcul du niveau.',value:textIn('day','Date de la facture',String(this.val('vbat_date')??''),v=>this.set('vbat_date',v||null))})]),
+    // The same bill as the electricity's, asked once in « Votre contrat »; kept only where another day was given before.
+    ...(this.val('vbat_jour')==null||this.val('jour_facture')==null||this.val('vbat_jour')===this.val('jour_facture')?[]:[
+    listRow({label:'Début du mois de la batterie',control:true,sub:'Sert aux mois de la batterie. Vide : le même jour que la facture d’électricité (Votre contrat).',
+     value:html`<span class="nk-unit">le</span><input type="number" step="1" min="1" max="28" aria-label="Jour du début du mois de la batterie" placeholder=${String(this.val('jour_facture')??1)}
       .value=${this.val('vbat_jour')!=null?String(this.val('vbat_jour')):''} @change=${(e:Event)=>{const i=e.target as HTMLInputElement,v=Math.round(Number(i.value));
-       this.set('vbat_jour',i.value===''||v<=1?null:Math.min(28,v));}}>`}),
+       this.set('vbat_jour',i.value===''||v<1?null:Math.min(28,v));}}>`})]),
     listRow({label:'Prix d’un kWh repris',control:true,sub:'L’acheminement et les taxes, comme sur la facture. Sans lui, pas d’euros économisés.',value:num('vbat_price','€ le kWh',0.0001,'Prix d’un kWh repris')}),
    ])],{help:'Rien de nouveau à mesurer : Énergie suit la revente et les achats de la page Énergie, heure par heure.'});
  }
@@ -565,9 +581,9 @@ export class HestiaEnergySetup extends LitElement {
    :opt==='base'&&bleu.base!=null?`${num(bleu.base,4)} € le kWh. Hestia suit chaque hausse ou baisse.`:opt==='tempo'?'Six prix selon la couleur du jour. Hestia suit chaque hausse ou baisse.':'Hestia suit chaque hausse ou baisse.';
   return html`${this.head('Réglages',{lead:'Ce qui dépend de votre maison. Laissé tel quel, Hestia prend ce qu’elle a trouvé.'})}
    ${listSection('Votre contrat',[
-    listRow({label:'Option',control:true,value:html`${segmented('Option',[['base','Base'],['hphc','Heures creuses'],['tempo','Tempo']],opt as 'base'|'hphc'|'tempo',v=>this.set('option',v===f.option.valeur?null:v))}${this.tag('option',f.option.source)}`}),
+    listRow({label:'Option',control:true,sub:'Sert à compter chaque kWh au bon prix.',value:html`${segmented('Option',[['base','Base'],['hphc','Heures creuses'],['tempo','Tempo']],opt as 'base'|'hphc'|'tempo',v=>this.set('option',v===f.option.valeur?null:v))}${this.tag('option',f.option.source)}`}),
     ...(opt!=='hphc'?[]:[
-     listRow({label:hcs?'Heures creuses d’hiver':'Heures creuses',control:true,sub:hcs&&hc?'Du 1er novembre au 31 mars.':!hc?html`<b style="color:var(--nk-todo)">Un seul compteur : indiquez-les, elles sont sur votre facture.</b>`:this.val('offpeak')==null&&f.offpeak.valeur?'Votre facture dit quelques minutes de plus ou de moins ? Corrigez ici.':undefined,
+     listRow({label:hcs?'Heures creuses d’hiver':'Heures creuses',control:true,sub:hcs&&hc?'Du 1er novembre au 31 mars.':!hc?html`<b style="color:var(--nk-todo)">Un seul compteur : indiquez-les, elles sont sur votre facture.</b>`:`Sert aux prix, aux conseils et au chauffe-eau.${this.val('offpeak')==null&&f.offpeak.valeur?' Votre facture dit quelques minutes de plus ou de moins ? Corrigez ici.':''}`,
       value:html`<span class="hc">${(hc??[['','']]).map(([x,y],i)=>html`<span>${time(i,0,x)}<span class="nk-unit">à</span>${time(i,1,y)}${(hc??[]).length>1?html`<button type="button" class="nk-reset-s" @click=${()=>{const l=[...hc!];l.splice(i,1);setHc(l);}}>Retirer</button>`:nothing}</span>`)}</span>${hc?this.tag('offpeak',f.offpeak.source):nothing}`}),
      listRow({label:'Ajouter une plage',go:()=>setHc([...(hc??[]),['12:00','14:00']])}),
      ...(hcs?[
@@ -577,31 +593,31 @@ export class HestiaEnergySetup extends LitElement {
      :[listRow({label:'D’autres heures l’été',sub:'Si vos heures creuses changent du 1er avril au 31 octobre, comme sur beaucoup de contrats depuis 2025.',go:()=>setHcs((hc??[['22:00','06:00']]).map(r=>[...r] as [string,string]))})]),
      listRow({label:'Le week-end et les jours fériés',control:true,sub:wk==='tout'?'Heures creuses toute la journée, les samedis, dimanches et jours fériés.':'Les mêmes heures qu’en semaine.',
       value:html`${segmented('Le week-end et les jours fériés',[['pareil','Comme en semaine'],['tout','Toute la journée']],wk as 'pareil'|'tout',v=>this.set('offpeak_weekend',v===f.offpeak_weekend?.valeur?null:v))}${this.tag('offpeak_weekend',f.offpeak_weekend?.source)}`})]),
-    listRow({label:'Puissance souscrite',control:true,sub:'Sur votre facture : « puissance souscrite ».',value:html`<select aria-label="Puissance souscrite" @change=${(e:Event)=>{const v=Number((e.target as HTMLSelectElement).value);this.set('kva',v===f.kva.valeur?null:v);}}>
+    listRow({label:'Puissance souscrite',control:true,sub:'Sur votre facture. Sert à l’abonnement et à l’alerte « Pointe proche du disjoncteur ».',value:html`<select aria-label="Puissance souscrite" @change=${(e:Event)=>{const v=Number((e.target as HTMLSelectElement).value);this.set('kva',v===f.kva.valeur?null:v);}}>
       ${[3,6,9,12,15,18,24,30,36].map(v=>html`<option value=${v} ?selected=${kva===v}>${v} kVA</option>`)}</select>${this.tag('kva',f.kva.source)}`}),
     listRow({label:'Début du mois de la facture',control:true,sub:'Le jour où commence chaque mois de votre facture d’électricité. Avec le 12, « Ce mois-ci » et le Bilan vont du 12 au 11. Le gaz, l’eau et le chauffage restent au 1er.',
      value:html`<span class="nk-unit">le</span><input type="number" step="1" min="1" max="28" aria-label="Jour du début du mois de la facture" placeholder=${String(this.val('vbat_jour')??1)}
       .value=${this.val('jour_facture')!=null?String(this.val('jour_facture')):''} @change=${(e:Event)=>{const i=e.target as HTMLInputElement,v=Math.round(Number(i.value));
        this.set('jour_facture',i.value===''||v<1?null:Math.min(28,v));}}>`}),
-    listRow({label:'Prix du kWh',control:true,sub:offer==='autre'?'Les prix de votre facture.':bleuText,
+    listRow({label:'Prix du kWh',control:true,sub:offer==='autre'?(opt==='tempo'?'Sert à tous les euros. En Tempo, seul l’abonnement se recopie ici.':'Sert à tous les euros. Recopiez les prix de votre facture.'):bleuText,
      value:html`${segmented('Prix du kWh',[['bleu','Tarif Bleu d’EDF'],['autre','Une autre offre']],offer as 'bleu'|'autre',v=>this.set('offer',v))}`}),
     ...(offer!=='autre'?[]:opt==='base'?[priceIn('price_base',page.base??bleu.base,'Prix du kWh')]:opt==='hphc'?[priceIn('price_hp',page.hp??bleu.hp,'Heures pleines'),priceIn('price_hc',page.hc??bleu.hc,'Heures creuses')]:[]),
-    offer==='autre'?listRow({label:'Abonnement',control:true,value:html`<input type="number" step="0.01" min="0" aria-label="Abonnement" placeholder=${bleu.abonnement!=null?num(bleu.abonnement,2):''}
+    offer==='autre'?listRow({label:'Abonnement',control:true,sub:'Sert aux euros du mois et de l’année.',value:html`<input type="number" step="0.01" min="0" aria-label="Abonnement" placeholder=${bleu.abonnement!=null?num(bleu.abonnement,2):''}
       .value=${this.val('subscription')!=null?String(this.val('subscription')):''} @change=${(e:Event)=>{const v=(e.target as HTMLInputElement).value;this.set('subscription',v===''?null:Number(v));}}><span class="nk-unit">€ par an</span>`})
      :listRow({label:'Abonnement',value:bleu.abonnement!=null?num(bleu.abonnement,2)+' € par an':'—',sub:`Tarif Bleu, ${kva} kVA.`}),
    ],{help:'Lu sur le compteur et dans la page Énergie. Changez seulement ce qui est faux : le reste suit tout seul.'})}
-   ${a.revente?listSection('Revente du surplus',[listRow({label:'Prix de revente',control:true,value:numIn('export_price','€ le kWh',0.0001,f.export_price.valeur,f.export_price.source,'Prix de revente')})]):nothing}
+   ${a.revente?listSection('Revente du surplus',[listRow({label:'Prix de revente',control:true,sub:'Sert à compter ce que rapporte le surplus, et à dire s’il vaut mieux le garder.',value:numIn('export_price','€ le kWh',0.0001,f.export_price.valeur,f.export_price.source,'Prix de revente')})]):nothing}
    ${a.revente?this.vbatSection():nothing}
-   ${a.delestage?listSection('Délestage',[listRow({label:'Garder une marge de',control:true,sub:`Versatile Thermostat coupe un radiateur au-dessus de ${num(kva*(1-margin/100),1)} kW, avant que le compteur ne disjoncte.`,
+   ${a.delestage?listSection('Délestage',[listRow({label:'Garder une marge de',control:true,sub:`Versatile Thermostat coupe un radiateur au-dessus de ${num(kva*(1-margin/100),1)} kW, avant que le compteur ne disjoncte. Le plan du chauffe-eau garde la même marge.`,
      value:html`<select aria-label="Marge" @change=${(e:Event)=>this.set('margin',Number((e.target as HTMLSelectElement).value)/100)}>${[5,10,15,20,25,30].map(v=>html`<option value=${v} ?selected=${margin===v}>${v} %</option>`)}</select>
      ${margin===10?html`<span class="nk-def">par défaut</span>`:html`<button type="button" class="nk-reset-s" @click=${()=>this.set('margin',0.1)}>Rétablir</button>`}`})],
      {help:'Énergie donne à Versatile Thermostat la puissance de la maison et la limite à ne pas dépasser. C’est lui qui coupe et rallume.'}):nothing}
    ${a.gaz?listSection('Le gaz',[
-     listRow({label:'Prix du kWh',control:true,sub:'Taxes comprises, comme sur la facture. Vide : celui de la page Énergie.',value:numIn('gas_price','€ le kWh',0.0001,f.gas_price?.valeur,f.gas_price?.source,'Prix du kWh de gaz')}),
+     listRow({label:'Prix du kWh',control:true,sub:'Sert aux euros du gaz. Taxes comprises, comme sur la facture. Vide : celui de la page Énergie.',value:numIn('gas_price','€ le kWh',0.0001,f.gas_price?.valeur,f.gas_price?.source,'Prix du kWh de gaz')}),
      listRow({label:'Abonnement par mois',control:true,sub:'CTA comprise, taxes comprises. Ajouté au gaz brûlé dans le Bilan et sur la carte.',value:numIn('gas_subscription','€ par mois',0.01,null,null,'Abonnement du gaz par mois')}),
-     ...(f.gas_unit==='m³'?[listRow({label:'kWh dans un m³',control:true,sub:'Sur la facture (le coefficient de conversion). 11,2 si vide.',value:numIn('gas_kwh_m3','kWh',0.01,null,null,'kWh dans un mètre cube')})]:[]),
+     ...(f.gas_unit==='m³'?[listRow({label:'kWh dans un m³',control:true,sub:'Sert à passer des m³ aux kWh. Sur la facture (le coefficient de conversion). 11,2 si vide.',value:numIn('gas_kwh_m3','kWh',0.01,null,null,'kWh dans un mètre cube')})]:[]),
     ],{help:'Énergie compte le gaz comme l’électricité : ce que la maison brûle et ce que ça coûte. La part du chauffage, c’est Hestia Chauffage qui la dit.'}):nothing}
-   ${a.eau?listSection('L’eau',[listRow({label:'Prix du mètre cube',control:true,value:numIn('water_price','€ le m³',0.01,f.water_price.valeur,f.water_price.source,'Prix du mètre cube')})]):nothing}
+   ${a.eau?listSection('L’eau',[listRow({label:'Prix du mètre cube',control:true,sub:'Sert aux euros de l’eau.',value:numIn('water_price','€ le m³',0.01,f.water_price.valeur,f.water_price.source,'Prix du mètre cube')})]):nothing}
    ${listSection('Le chauffe-eau',[listRow({label:h.chauffe_eau?'Piloter le chauffe-eau':'Un chauffe-eau sur une prise',
      sub:h.chauffe_eau?`Mode ${HEATER_MODES.find(m=>m[0]===h.chauffe_eau!.mode)?.[1]??h.chauffe_eau.mode}.`:'Hestia peut décider de ses chauffes : au soleil, en heures creuses, selon la météo de demain.',go:()=>this.go('chauffe-eau')})])}
    ${listSection('Notifications',[
@@ -611,22 +627,44 @@ export class HestiaEnergySetup extends LitElement {
      listRow({label:'Les bilans, à',control:true,value:html`<select aria-label="Heure" @change=${(e:Event)=>this.set('notify_hour',Number((e.target as HTMLSelectElement).value))}>${Array.from({length:24},(_,i)=>html`<option value=${i} ?selected=${hour===i}>${i} h</option>`)}</select>${hour===8?html`<span class="nk-def">par défaut</span>`:nothing}`}),
      listRow({label:'Hier',control:true,value:html`<span class="nk-unit">chaque matin</span>${sw('notify_day','Hier')}`}),
      listRow({label:'La semaine',control:true,value:html`<span class="nk-unit">le lundi</span>${sw('notify_week','La semaine')}`}),
-     listRow({label:'Le mois',control:true,value:html`<span class="nk-unit">le 1er</span>${sw('notify_month','Le mois')}`}),
+     listRow({label:'Le mois',control:true,value:html`<span class="nk-unit">le ${(h.jour_facture??1)===1?'1er':h.jour_facture}</span>${sw('notify_month','Le mois')}`}),
      ...(a.eau?[listRow({label:'Une fuite d’eau',control:true,value:html`<span class="nk-unit">tout de suite</span>${sw('notify_leak','Une fuite d’eau')}`})]:[]),
      ...(h.appareils.liste.length?[listRow({label:'Un appareil oublié',control:true,sub:'Un appareil qui tourne deux fois plus longtemps que d’habitude.',value:html`<span class="nk-unit">tout de suite</span>${sw('notify_forgot','Un appareil oublié')}`})]:[]),
     ]:[]),
-   ])}`;
+   ])}
+   ${this.readInSheet(h)}`;
+ }
+ /** « Lu dans « Ma maison » » (Frank, 31 Dec. 2026, the same block as Confort's): everything Énergie takes from the common
+     sheet, its value and what it is for. Shown here, changed there. */
+ private readInSheet(h:Hub){
+  const f=h.maison?.fiche??{},none='Pas encore dit',fuel=this.val<string|null>('stove_fuel');
+  const said=(k:string)=>{const v=f[k],w=(x:string)=>SHEET_WORDS[k]?.[x]??x;return v==null?none:Array.isArray(v)?(v.length?v.map((x,i)=>i?w(x).toLowerCase():w(x)).join(', '):'Aucun'):w(String(v));};
+  const row=(label:string,sub:string,value:string)=>listRow({label,sub,value});
+  const people=f.habitants as number|undefined,surface=f.surface as number|undefined;
+  // Énergie's own answer on the stove (Sources) comes before the sheet's: said on the line it overrides.
+  const own=fuel&&h.sources.some(s=>s.gaz_declare)?` Pour le poêle, votre choix dans Sources passe devant : ${fuel==='gas'?'du gaz':'des granulés'}.`:'';
+  return listSection('Lu dans « Ma maison »',[
+   row('Type de logement','Avec l’époque, pour situer l’étiquette de la maison dans le Bilan.',said('type')),
+   row('Époque de construction','Pour dire la lettre la plus courante des logements de cet âge.',said('annee')),
+   row('DPE','Pour le montrer à côté de l’étiquette mesurée.',f.dpe==null?none:`Classe ${f.dpe}`),
+   row('Chauffage principal','Pour savoir ce que brûle le poêle, et si l’étiquette compte tout le chauffage.'+own,said('chauffage')),
+   row('Chauffage d’appoint','Comme le chauffage principal.',said('appoint')),
+   row('Eau chaude',h.chauffe_eau?'Pas utile chez vous : votre chauffe-eau est déjà trouvé.':'Pour proposer, ou non, de suivre un chauffe-eau.',said('eau')),
+   row('Habitants','Pour la consommation par personne, et l’eau chaude à prévoir tant que Hestia ne l’a pas apprise.',people==null?none:`${num(people)} personne${people>1?'s':''}`),
+   row('Surface chauffée','Pour la consommation par m² et l’étiquette de la maison.',surface==null?none:`${num(surface)} m²`),
+   listRow({label:'Tout le reste',sub:'Pièces, travaux, vitrage, murs, ventilation, présence en journée… Énergie ne s’en sert pas encore.',
+    value:html`<button type="button" class="nk-reset-s" @click=${()=>this.openHome()}>Ouvrir « Ma maison »</button>`})]);
  }
 
  /* ── Extensions (H8) ── */
- private used(e:Ext){const x=(this.val<Record<string,boolean>>('extensions')??{})[e.id];return x===undefined?true:x;}
+ private used(e:Ext){if(e.interrupteur===false)return true;const x=(this.val<Record<string,boolean>>('extensions')??{})[e.id];return x===undefined?true:x;}
  private setUsed(e:Ext,on:boolean){const next={...(this.val<Record<string,boolean>>('extensions')??{})};if(on)delete next[e.id];else next[e.id]=false;this.set('extensions',next);}
  private extensionsPage(h:Hub){
   const groups=[...new Set(h.extensions.map(e=>e.groupe))];
   return html`${this.head('Extensions',{lead:'Les autres briques Hestia-FB et les intégrations qu’Énergie lit'})}
    ${groups.map(g=>listSection(g,h.extensions.filter(e=>e.groupe===g).map(e=>listRow({label:e.nom,name:e.nom,control:true,
-    sub:!e.installee?'Pas installée':!this.used(e)?'Pas utilisée':e.probleme?e.probleme.titre:e.usage,level:e.installee&&this.used(e)&&e.probleme?'todo':undefined,
-    value:e.installee?toggle('Utiliser '+e.nom,this.used(e),on=>this.setUsed(e,on)):nothing,go:()=>this.go('extensions/'+e.id)}))))}`;
+    sub:!e.installee?'Pas installée':e.interrupteur===false?'Installée, pas encore lue':!this.used(e)?'Pas utilisée':e.probleme?e.probleme.titre:e.usage,level:e.installee&&this.used(e)&&e.probleme?'todo':undefined,
+    value:e.installee&&e.interrupteur!==false?toggle('Utiliser '+e.nom,this.used(e),on=>this.setUsed(e,on)):nothing,go:()=>this.go('extensions/'+e.id)}))))}`;
  }
  /** One extension's page, on the model of Hestia Chauffage's (Frank, 30 Dec. 2026): the extension itself, whether it is
      read here and its version, why Énergie uses it, what it reads there, what it never does with it, what happens
@@ -650,7 +688,7 @@ export class HestiaEnergySetup extends LitElement {
    ...(repo?[html`<a class="ext-btn" href=${repo} target="_blank" rel="noreferrer">Le projet sur GitHub</a>`]:[]),
    ...(repo?[html`<a class="ext-btn" href=${repo+'/issues'} target="_blank" rel="noreferrer">Signaler un problème</a>`]:[])];
   return html`${this.head(e.nom,{back:['extensions','Extensions'],lead:info?(info.auteur?`${info.resume} Par ${info.auteur}.`:info.resume):e.usage})}
-   ${listSection('',[e.installee?listRow({label:'Utiliser dans Énergie',control:true,sub:on?undefined:'Énergie l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Énergie',on,x=>this.setUsed(e,x))})
+   ${e.installee&&e.interrupteur===false?nothing:listSection('',[e.installee?listRow({label:'Utiliser dans Énergie',control:true,sub:on?undefined:'Énergie l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Énergie',on,x=>this.setUsed(e,x))})
     :listRow({label:'Pas installée dans Home Assistant',sub:info?.installer?fr(info.installer):(info?.hacs?'Elle s’installe par HACS. Énergie la trouve ensuite seule, sans réglage.':undefined),value:install})])}
    ${e.installee&&on&&e.probleme?listSection('À régler',[listRow({label:html`<b>${e.probleme.titre}</b>`,sub:e.probleme.texte,level:'todo'})]):nothing}
    ${e.installee&&on&&(e.lieux?.length??0)>1?listSection('Le lieu',[listRow({label:'La maison est',control:true,

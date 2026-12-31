@@ -1,5 +1,5 @@
 """The Extensions pages of the hub: what is found at home for each extension, Hestia Heating among them, and the
-switches (an extension switched off is not read; Confort's switch never cuts the prices Hestia Heating reads)."""
+switches (an extension switched off is not read; Confort, which reads nothing here yet, has none)."""
 from pathlib import Path
 import re
 import sys
@@ -84,13 +84,13 @@ class Switches(unittest.IsolatedAsyncioTestCase):
         read.assert_not_called()
         self.assertIsNone(c.data["cout_chauffage"])
 
-    def test_confort_switched_off_keeps_the_prices_for_hestia_heating(self):
-        def ready(*components):
-            api = HestiaEnergyApi(hass_with(*components))
-            api.coordinator = coordinator({"confort": False})
-            return api._ready
-        self.assertFalse(ready("hestia_comfort"))
-        self.assertTrue(ready("hestia_comfort", "hestia_heating"))
+    def test_confort_has_no_switch_and_an_old_one_left_off_cuts_nothing(self):
+        found = pages(hass_with("hestia_comfort"), coordinator({"confort": False}))
+        self.assertEqual({k for k, e in found.items() if not e["interrupteur"]}, {"confort"})
+        self.assertTrue(found["confort"]["utilisee"])
+        api = HestiaEnergyApi(hass_with("hestia_comfort"))
+        api.coordinator = coordinator({"confort": False})
+        self.assertTrue(api._ready)
 
 
 if __name__ == "__main__":
